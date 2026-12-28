@@ -20,6 +20,7 @@ export type Entry = {
   rate?: number;
 };
 export type Plan = {
+  pid?: string;
   publisher?: string;
   name: string;
   city: string;
@@ -30,6 +31,7 @@ export type Plan = {
   lists: Entry[][];
 };
 export type Trip = Plan & {
+  rev?: number;
   id: string;
   start: string;
   budget: number;

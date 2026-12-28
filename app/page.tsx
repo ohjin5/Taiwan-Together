@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, FormEvent } from "react";
+import { useRef, useState, useEffect, FormEvent } from "react";
 import {
   Plane,
   Plus,
@@ -19,7 +19,6 @@ import {
   initial,
   readPlan,
   copyPlan,
-  publish,
   dateAt,
   sections,
   uid,
@@ -28,7 +27,7 @@ import {
   Plan,
   Entry,
 } from "../lib/alpha";
-const key = "trip-together-alpha-1";
+import { client, empty, init, load, login, rpc } from "../lib/beta";
 const won = (n: number) => Math.round(n).toLocaleString("ko") + "원";
 const localDay = () => new Date().toLocaleDateString("sv-SE");
 const photo = (n: string) => "/" + n + ".webp";
@@ -43,32 +42,6 @@ const rates: Record<string, number> = {
   EUR: 1500,
   THB: 40,
 };
-async function digest(password: string, salt: string) {
-  const enc = new TextEncoder();
-  const k = await crypto.subtle.importKey(
-    "raw",
-    enc.encode(password),
-    "PBKDF2",
-    false,
-    ["deriveBits"],
-  );
-  return btoa(
-    String.fromCharCode(
-      ...new Uint8Array(
-        await crypto.subtle.deriveBits(
-          {
-            name: "PBKDF2",
-            salt: enc.encode(salt),
-            iterations: 600000,
-            hash: "SHA-256",
-          },
-          k,
-          256,
-        ),
-      ),
-    ),
-  );
-}
 export default function Page() {
   const [db, set] = useState<State>(),
     [page, go] = useState("홈"),
@@ -82,24 +55,130 @@ export default function Page() {
     [currency, C] = useState("KRW"),
     [q, Q] = useState(""),
     [err, E] = useState("");
+
+  const busy = useRef(false),
+    epoch = useRef(0);
+  const [offline, status] = useState(false);
   useEffect(() => {
-    const saved = localStorage.getItem(key);
-    const state = saved ? JSON.parse(saved) : initial(localDay());
-    set(state);
-    localStorage.setItem(key, JSON.stringify(state));
+    if (!client) return;
+    let alive = true;
+    init()
+      .then((s) => {
+        if (alive) set(s);
+      })
+      .catch(() => {
+        if (alive) status(true);
+      });
+    const {
+      data: { subscription },
+    } = client.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT") {
+        epoch.current++;
+        set(empty);
+        home("로그인");
+      }
+      if (event === "SIGNED_IN" && session && !busy.current)
+        setTimeout(() => {
+          if (alive && !busy.current)
+            init()
+              .then((s) => {
+                if (alive) {
+                  set(s);
+                  home();
+                }
+              })
+              .catch(() => status(true));
+        }, 0);
+    });
+    return () => {
+      alive = false;
+      subscription.unsubscribe();
+    };
   }, []);
+  useEffect(() => {
+    if (!db?.active || form) return;
+    let alive = true;
+    async function refresh() {
+      if (busy.current || document.hidden) return;
+      const token = epoch.current;
+      try {
+        const next = await load();
+        if (alive && token === epoch.current) {
+          set(next);
+          status(false);
+          if (id && !next.trips.some((t) => t.id === id)) home();
+        }
+      } catch {
+        if (alive) status(true);
+      }
+    }
+    const timer = setInterval(refresh, 10000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [db?.active, form, id]);
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [page, id, tab]);
+  if (!client || (!db && offline))
+    return (
+      <div className="auth">
+        <h1>Trip Together</h1>
+        <p>
+          {!client
+            ? "Supabase 연결 설정이 필요합니다. README의 환경 변수를 확인해주세요."
+            : "서버에 연결할 수 없습니다. 네트워크와 베타 SQL 적용 상태를 확인해주세요."}
+        </p>
+        <button onClick={() => location.reload()}>다시 시도</button>
+      </div>
+    );
   if (!db) return <div>Trip Together …</div>;
   const state = db;
-  function save(next: Partial<State>) {
-    const s = { ...state, ...next };
+  async function run(
+    op: string,
+    arg: object = {},
+    after?: (s: State, value: any) => void,
+  ) {
+    if (busy.current) return false;
+    busy.current = true;
+    const token = ++epoch.current;
     try {
-      localStorage.setItem(key, JSON.stringify(s));
+      const value = await rpc(op, arg);
+      const s = await load();
+      if (token !== epoch.current) return false;
       set(s);
-    } catch {
-      alert("브라우저 저장 공간이 부족해 변경 사항을 저장하지 못했습니다.");
+      status(false);
+      after?.(s, value);
+      return true;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "";
+      const message =
+        msg === "invalid code"
+          ? "초대 코드가 만료됐거나 올바르지 않습니다."
+          : msg === "room full"
+            ? "이미 10명이 참여했어요."
+            : msg === "conflict"
+              ? "다른 사람이 먼저 수정했습니다. 최신 내용을 확인하고 다시 시도해주세요."
+              : "처리를 완료하지 못했습니다. 연결 상태와 권한을 확인하고 새로고침해주세요.";
+      if (msg === "conflict" || msg === "denied") {
+        F("");
+        try {
+          const s = await load();
+          if (token === epoch.current) {
+            set(s);
+            if (!s.trips.some((t) => t.id === id)) home();
+          }
+        } catch {
+          status(true);
+        }
+      }
+      alert(message);
+      return false;
+    } finally {
+      busy.current = false;
     }
   }
   const me = state.users.find((u) => u.id === state.active);
@@ -129,10 +208,17 @@ export default function Page() {
     E("");
   }
   function update(v: Partial<Trip>) {
-    save({ trips: state.trips.map((t) => (t.id === id ? { ...t, ...v } : t)) });
+    if (!room) return Promise.resolve(false);
+    const ref = { id, rev: room.rev };
+    if (v.members)
+      return run("remove", {
+        ...ref,
+        target: room.members.find((m) => !v.members!.includes(m)),
+      });
+    return run("edit", { ...ref, doc: { ...room, ...v } });
   }
   function rows(list: Entry[]) {
-    update({ lists: room!.lists.map((l, i) => (i === tab ? list : l)) });
+    return update({ lists: room!.lists.map((l, i) => (i === tab ? list : l)) });
   }
   function create(template?: Plan) {
     preview(template);
@@ -192,28 +278,29 @@ export default function Page() {
       start = get("start");
     if (data.has("name") && !name) return E("이름을 입력해주세요.");
     if (!me) {
-      const u = state.users.find((u) => u.id === user);
-      if (page === "회원가입") {
-        if (!/^[a-z0-9_]{3,24}$/.test(user) || u)
-          return E(
-            "사용 가능한 영문, 숫자, 밑줄 조합의 아이디를 입력하세요. (3~24자)",
-          );
-        if (pass.length < 8 || pass !== data.get("again"))
-          return E("비밀번호는 8자 이상, 두 입력이 같아야 해요.");
-        const salt = uid();
-        save({
-          active: user,
-          users: [
-            ...state.users,
-            { name, id: user, animal, salt, hash: await digest(pass, salt) },
-          ],
-        });
-      } else {
-        if (!u?.salt || u.hash !== (await digest(pass, u.salt)))
-          return E("아이디 또는 비밀번호를 확인해주세요.");
-        save({ active: user });
+      if (!/^[a-z0-9_]{3,24}$/.test(user))
+        return E("아이디는 영문, 숫자, 밑줄로 3~24자를 입력해주세요.");
+      if (
+        page === "회원가입" &&
+        (pass.length < 8 || pass !== data.get("again"))
+      )
+        return E("비밀번호는 8자 이상, 두 입력이 같아야 해요.");
+      if (busy.current) return;
+      busy.current = true;
+      epoch.current++;
+      try {
+        await login(
+          user,
+          pass,
+          page === "회원가입" ? { name, animal } : undefined,
+        );
+        set(await init());
+        home();
+      } catch (e) {
+        E(e instanceof Error ? e.message : "로그인 실패");
+      } finally {
+        busy.current = false;
       }
-      home();
       return;
     }
     if (form === "여행 만들기" || form === "여행 설정") {
@@ -236,8 +323,9 @@ export default function Page() {
         rate,
         budget: +get("budget"),
       };
-      if (form === "여행 설정") update(details);
-      else {
+      if (form === "여행 설정") {
+        if (!(await update(details))) return;
+      } else {
         const t = {
           ...copyPlan(
             plan || {
@@ -251,35 +339,24 @@ export default function Page() {
           ),
           ...details,
         };
-        save({ trips: [...state.trips, t] });
-        open(t);
+        if (
+          !(await run("create", { id: t.id, doc: t }, (s) =>
+            open(s.trips.find((x) => x.id === t.id)!),
+          ))
+        )
+          return;
       }
     } else if (form === "코드로 참여") {
-      const t = state.trips.find(
-        (t) =>
-          t.code === get("code").toUpperCase() && (t.until || 0) > Date.now(),
-      );
-      if (!t) return E("코드가 만료되었거나 일치하지 않아요.");
-      if (!t.members.includes(me.id)) {
-        if (t.members.length >= 10) return E("이미 10명이 참여하고 있어요.");
-        save({
-          trips: state.trips.map((x) =>
-            x === t ? { ...x, members: [...x.members, me.id] } : x,
-          ),
-        });
-      }
-      open(t);
+      if (
+        !(await run("join", { code: get("code") }, (s, rid) =>
+          open(s.trips.find((x) => x.id === rid)!),
+        ))
+      )
+        return;
     } else if (form === "프로필 수정") {
-      save({
-        users: state.users.map((u) => (u === me ? { ...u, name, animal } : u)),
-      });
+      if (!(await run("profile", { name, animal }))) return;
     } else if (form === "템플릿 공유") {
-      save({
-        plans: [
-          { ...publish(room!, me.name), publisher: me.id, name },
-          ...state.plans,
-        ],
-      });
+      if (!(await run("publish", { id, rev: room?.rev, name }))) return;
       home("템플릿");
     } else {
       const r = {
@@ -293,11 +370,18 @@ export default function Page() {
         rate: room?.rate,
       };
       if (tab === 5 && !r.amount) return E("금액을 입력해주세요.");
-      rows(entry ? list.map((x, i) => (i === idx ? r : x)) : [...list, r]);
+      if (
+        !(await rows(
+          entry ? list.map((x, i) => (i === idx ? r : x)) : [...list, r],
+        ))
+      )
+        return;
     }
     F("");
   }
-  const notice = <small>v2.0 알파 · 이 브라우저에만 저장됩니다</small>;
+  const notice = (
+    <small>v2.0 베타 · {offline ? "동기화 지연" : "Supabase"}</small>
+  );
   if (!me)
     return (
       <div className="auth">
@@ -305,7 +389,10 @@ export default function Page() {
         <form onSubmit={submit}>
           <h2>{page === "회원가입" ? page : "로그인"}</h2>
           {notice}
-          <p>체험용 비밀번호를 사용하세요.</p>
+          <p>
+            이메일 없이 아이디로 가입하세요. 비밀번호 찾기는 아직 지원하지
+            않습니다.
+          </p>
           {field("아이디", "user")}
           {field("비밀번호", "password", "", "password")}
           {page === "회원가입" && (
@@ -324,15 +411,6 @@ export default function Page() {
             onClick={() => home(page === "회원가입" ? "로그인" : "회원가입")}
           >
             {page === "회원가입" ? "로그인으로 돌아가기" : "회원가입"}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              save({ active: "demo0" });
-              home();
-            }}
-          >
-            체험 계정으로 입장
           </button>
         </form>
       </div>
@@ -396,9 +474,19 @@ export default function Page() {
   function download(a: Plan) {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(
-      new Blob([JSON.stringify({ ...a, publisher: undefined, version: 1 })], {
-        type: "application/json",
-      }),
+      new Blob(
+        [
+          JSON.stringify({
+            ...a,
+            pid: undefined,
+            publisher: undefined,
+            version: 1,
+          }),
+        ],
+        {
+          type: "application/json",
+        },
+      ),
     );
     link.download = "Trip-Together-" + a.name + ".json";
     link.click();
@@ -495,9 +583,8 @@ export default function Page() {
                     if (file.size > 500000) throw Error();
                     const a = {
                       ...readPlan(await file.text()),
-                      publisher: me.id,
                     };
-                    save({ plans: [a, ...state.plans] });
+
                     preview(a);
                     go("미리보기");
                     T(0);
@@ -512,7 +599,7 @@ export default function Page() {
             </label>
             <p>
               마음에 드는 일정을 복사해서 우리만의 여행을 만들어 보세요. 예시와
-              이 브라우저에서 공유한 여행이 표시됩니다.
+              회원들이 공유한 여행이 표시됩니다.
             </p>
             <input
               type="search"
@@ -534,7 +621,7 @@ export default function Page() {
             </div>
             <h2>{me.name}</h2>
             <p>
-              @{me.id} · 여행 {trips.length}개
+              {me.name} · 여행 {trips.length}개
             </p>
             <div className="actions">
               <button
@@ -547,23 +634,16 @@ export default function Page() {
               </button>
               <button
                 onClick={() => {
-                  save({ active: "" });
+                  void client!.auth
+                    .signOut({ scope: "local" })
+                    .then(({ error }) => {
+                      if (error) alert(error.message);
+                    });
                   home("로그인");
                 }}
               >
                 로그아웃
               </button>
-              {me.id === "demo0" && (
-                <button
-                  className="primary"
-                  onClick={() => {
-                    save({ active: "" });
-                    home("회원가입");
-                  }}
-                >
-                  회원가입
-                </button>
-              )}
             </div>
           </div>
         )}
@@ -610,12 +690,12 @@ export default function Page() {
                             "목록에서 이 템플릿을 삭제할까요? 기존 여행은 유지됩니다.",
                           )
                         ) {
-                          save({ plans: state.plans.filter((a) => a !== p) });
+                          void run("unpublish", { id: p.pid });
                           home("템플릿");
                         }
                       }}
                     >
-                      목록에서 삭제
+                      공유 취소
                     </button>
                   )}
                 </>
@@ -695,8 +775,7 @@ export default function Page() {
                 {owner && (
                   <>
                     <p>
-                      같은 브라우저의 다른 계정에서 사용할 수 있어요. 코드는
-                      24시간 유효합니다.
+                      동행자에게 코드를 보내주세요. 코드는 24시간 유효합니다.
                     </p>
                     {room.code && (room.until || 0) > Date.now() && (
                       <button
@@ -715,15 +794,7 @@ export default function Page() {
                     )}
                     <button
                       className="primary"
-                      onClick={() =>
-                        update({
-                          code: Array.from(
-                            crypto.getRandomValues(new Uint8Array(6)),
-                            (n) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[n % 32],
-                          ).join(""),
-                          until: Date.now() + 86400000,
-                        })
-                      }
+                      onClick={() => run("invite", { id, rev: room.rev })}
                     >
                       {room.code ? "코드 재발급" : "초대 코드 생성"}
                     </button>
@@ -739,8 +810,7 @@ export default function Page() {
                           : "여행방에서 나갈까요?",
                       )
                     ) {
-                      if (owner)
-                        save({ trips: state.trips.filter((t) => t !== room) });
+                      if (owner) void run("delete", { id, rev: room.rev });
                       else
                         update({
                           members: room.members.filter((m) => m !== me.id),
@@ -906,11 +976,11 @@ export default function Page() {
                 {faces}
               </>
             ) : form === "코드로 참여" ? (
-              field("초대 코드 6자리", "code")
+              field("초대 코드 12자리", "code")
             ) : form === "템플릿 공유" ? (
               <>
                 <p>
-                  이 브라우저의 모든 계정에 닉네임과 여행지, 일정, 맛집, 준비물,
+                  가입한 모든 회원에게 닉네임과 여행지, 일정, 맛집, 준비물,
                   코디가 공개됩니다. 메모에 개인정보가 없는지 확인하세요. 예약과
                   가계부, 완료 표시는 제외됩니다.
                 </p>
