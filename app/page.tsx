@@ -1,4 +1,7 @@
 "use client";
+import { Scrapbook } from "./scrapbook";
+import { Wardrobe } from "./wardrobe";
+import { Dashboard, Planner } from "./planner";
 import { useRef, useState, useEffect, FormEvent } from "react";
 import {
   Plane,
@@ -43,6 +46,10 @@ const rates: Record<string, number> = {
   THB: 40,
 };
 export default function Page() {
+  const [themeOnly, themeMode] = useState(false);
+  const [candidateView, CV] = useState(false);
+  const [step, stepTo] = useState(0);
+
   const [db, set] = useState<State>(),
     [page, go] = useState("홈"),
     [id, select] = useState(""),
@@ -56,6 +63,7 @@ export default function Page() {
     [q, Q] = useState(""),
     [err, E] = useState("");
 
+  const [working, workingSet] = useState(false);
   const busy = useRef(false),
     epoch = useRef(0);
   const [offline, status] = useState(false);
@@ -144,6 +152,7 @@ export default function Page() {
   ) {
     if (busy.current) return false;
     busy.current = true;
+    workingSet(true);
     const token = ++epoch.current;
     try {
       const value = await rpc(op, arg);
@@ -179,6 +188,7 @@ export default function Page() {
       return false;
     } finally {
       busy.current = false;
+      workingSet(false);
     }
   }
   const me = state.users.find((u) => u.id === state.active);
@@ -190,8 +200,10 @@ export default function Page() {
   const owner = room?.members[0] === state.active;
   function open(t: Trip) {
     select(t.id);
+    themeMode(false);
     go("여행");
-    T(0);
+    CV(false);
+    T(7);
     D(0);
     F("");
   }
@@ -204,6 +216,7 @@ export default function Page() {
     E("");
   }
   function modal(s: string) {
+    stepTo(0);
     F(s);
     E("");
   }
@@ -270,6 +283,22 @@ export default function Page() {
   );
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (form === "여행 만들기" && step < 3) {
+      const current = e.currentTarget.querySelectorAll<HTMLInputElement>(
+        '[data-active="yes"] input',
+      );
+      for (const el of current) if (!el.reportValidity()) return;
+      const fd = new FormData(e.currentTarget);
+      if (
+        step === 1 &&
+        fd.has("end") &&
+        String(fd.get("end")) < String(fd.get("start"))
+      )
+        return E("종료일을 확인해주세요.");
+      stepTo(step + 1);
+      E("");
+      return;
+    }
     const data = new FormData(e.currentTarget);
     const get = (k: string) => String(data.get(k) || "").trim();
     const name = get("name"),
@@ -287,6 +316,7 @@ export default function Page() {
         return E("비밀번호는 8자 이상, 두 입력이 같아야 해요.");
       if (busy.current) return;
       busy.current = true;
+      workingSet(true);
       epoch.current++;
       try {
         await login(
@@ -300,6 +330,7 @@ export default function Page() {
         E(e instanceof Error ? e.message : "로그인 실패");
       } finally {
         busy.current = false;
+        workingSet(false);
       }
       return;
     }
@@ -322,6 +353,7 @@ export default function Page() {
         currency,
         rate,
         budget: +get("budget"),
+        tags: data.getAll("tags").map(String),
       };
       if (form === "여행 설정") {
         if (!(await update(details))) return;
@@ -379,9 +411,7 @@ export default function Page() {
     }
     F("");
   }
-  const notice = (
-    <small>v2.0 베타 · {offline ? "동기화 지연" : "Supabase"}</small>
-  );
+  const notice = <small>v2.4 · {offline ? "동기화 지연" : "Supabase"}</small>;
   if (!me)
     return (
       <div className="auth">
@@ -403,7 +433,7 @@ export default function Page() {
             </>
           )}
           <p role="alert">{err}</p>
-          <button className="primary">
+          <button className="primary" disabled={working}>
             {page === "회원가입" ? page : "로그인"}
           </button>
           <button
@@ -524,6 +554,11 @@ export default function Page() {
           </button>
         </div>
       </header>
+      {working && (
+        <div className="saving" role="status">
+          변경 사항 저장 중…
+        </div>
+      )}
       <main>
         {page === "홈" && (
           <>
@@ -609,7 +644,9 @@ export default function Page() {
             />
             {cards(
               state.plans.filter((a) =>
-                (a.city + a.name + a.author).includes(q.trim()),
+                (a.city + a.name + a.author + (a.tags || []).join("")).includes(
+                  q.trim(),
+                ),
               ),
             )}
           </>
@@ -711,18 +748,55 @@ export default function Page() {
                 </>
               ) : null}
             </div>
+            {p.tags?.length ? (
+              <p>{p.tags.map((t) => "#" + t).join("　")}</p>
+            ) : null}
             <div className="tabs">
-              {sections.slice(0, room ? 7 : 4).map((s, i) => (
-                <button
-                  key={s}
-                  className={tab === i ? "on" : ""}
-                  onClick={() => T(i)}
-                >
-                  {s}
+              {room && (
+                <button className={tab === 7 ? "on" : ""} onClick={() => T(7)}>
+                  여행 홈
                 </button>
-              ))}
+              )}
+              {room && (
+                <button className={tab === 8 ? "on" : ""} onClick={() => T(8)}>
+                  스크랩북
+                </button>
+              )}
+              {room && (
+                <button
+                  className={tab === 3 ? "on" : ""}
+                  onClick={() => {
+                    if (day < 0) D(0);
+                    themeMode(false);
+                    T(3);
+                  }}
+                >
+                  코디
+                </button>
+              )}
+              {sections.slice(0, room ? 7 : 4).map((s, i) =>
+                room && i === 3 ? null : (
+                  <button
+                    key={s}
+                    className={tab === i ? "on" : ""}
+                    onClick={() => {
+                      if (day < 0 && i !== 0) D(0);
+                      CV(false);
+                      themeMode(false);
+                      T(i);
+                    }}
+                  >
+                    {s}
+                  </button>
+                ),
+              )}
             </div>
-            {(tab === 0 || tab === 3) && (
+            {tab === 3 && room && themeOnly && (
+              <button className="on" onClick={() => themeMode(false)}>
+                〈 동행자 코디 보기
+              </button>
+            )}
+            {tab === 3 && (!room || themeOnly) && (
               <div className="days">
                 {Array.from({ length: p.days }, (_, i) => (
                   <button
@@ -745,7 +819,57 @@ export default function Page() {
                 1 {room.currency} = {room.rate}원
               </div>
             )}
-            {room && tab === 6 ? (
+            {room && tab === 3 && !themeOnly ? (
+              <Wardrobe
+                key={room.id}
+                room={room}
+                users={state.users}
+                me={me}
+                day={Math.max(day, 0)}
+                choose={D}
+                theme={(d) => {
+                  D(d);
+                  themeMode(true);
+                }}
+              />
+            ) : room && tab === 8 ? (
+              <Scrapbook
+                key={room.id}
+                room={room}
+                user={me.id}
+                add={async (r) => {
+                  const ok = await update({
+                    lists: room.lists.map((l, i) => (i === 0 ? [...l, r] : l)),
+                  });
+                  if (ok) {
+                    CV(!!r.scope);
+                    D(r.scope === "trip" ? -1 : r.day);
+                    T(0);
+                  }
+                  return ok;
+                }}
+              />
+            ) : room && tab === 7 ? (
+              <Dashboard
+                t={room}
+                total={total}
+                go={(i, d) => {
+                  D(d);
+                  themeMode(false);
+                  T(i);
+                }}
+              />
+            ) : tab === 0 ? (
+              <Planner
+                key={id}
+                plan={p}
+                room={room}
+                day={day}
+                initialCandidates={candidateView}
+                setDay={D}
+                save={rows}
+              />
+            ) : room && tab === 6 ? (
               <div className="panel">
                 {room.members.map((m, i) => {
                   const u = state.users.find((u) => u.id === m)!;
@@ -825,7 +949,7 @@ export default function Page() {
             ) : (
               <>
                 <div className="line">
-                  <h2>{sections[tab]}</h2>
+                  <h2>{tab === 3 ? "공동 드레스코드" : sections[tab]}</h2>
                   {room && (
                     <button
                       onClick={() => {
@@ -919,7 +1043,12 @@ export default function Page() {
       </main>
       {form && (
         <div className="shade">
-          <form role="dialog" aria-label={form} onSubmit={submit}>
+          <form
+            role="dialog"
+            aria-label={form}
+            onSubmit={submit}
+            noValidate={form === "여행 만들기" && step < 3}
+          >
             <div className="line">
               <h2>{form}</h2>
               <button type="button" onClick={() => F("")}>
@@ -933,41 +1062,122 @@ export default function Page() {
                     {base.days}일 코스 ·{" "}
                     {room
                       ? "시작일을 바꾸면 모든 일정이 이동합니다."
-                      : "일정, 맛집, 준비물, 코디만 복사합니다."}
+                      : "일정, 맛집, 준비물, 공동 드레스코드만 복사합니다."}
                   </p>
                 )}
-                {field("여행 이름", "name", base?.name)}
-                {field("여행지 · 국가와 도시", "city", base?.city)}
-                {field("시작일", "start", room?.start || today, "date")}
-                {!base && field("종료일", "end", today, "date")}
-                {field("총 예산 (원)", "budget", room?.budget || 0, "number")}
-                <label>
-                  현지 통화 (3자리 코드)
-                  <input
-                    list="codes"
-                    value={currency}
-                    maxLength={3}
-                    required
-                    disabled={!!room?.lists[5].length}
-                    onChange={(e) => C(e.target.value.toUpperCase())}
-                  />
-                </label>
-                <datalist id="codes">
-                  {Object.keys(rates).map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </datalist>
-                {currency !== "KRW" && (
-                  <div key={currency}>
-                    {field(
-                      "1 " + currency + "당 원화 · 예시 환율을 확인하세요",
-                      "rate",
-                      room?.currency === currency
-                        ? room.rate
-                        : rates[currency] || 1,
-                      "number",
-                    )}
+                {!room && (
+                  <div className="steps">
+                    {["여행지", "날짜", "스타일", "예산"].map((x, i) => (
+                      <b key={x} className={step === i ? "on" : ""}>
+                        {i + 1} {x}
+                      </b>
+                    ))}
                   </div>
+                )}
+                <div
+                  hidden={!room && step !== 0}
+                  data-active={step === 0 ? "yes" : "no"}
+                >
+                  {field("여행 이름", "name", base?.name)}
+                  {field("여행지 · 국가와 도시", "city", base?.city)}
+                  <small>여러 도시는 쉼표로 구분하세요.</small>
+                </div>
+                <div
+                  hidden={!room && step !== 1}
+                  data-active={step === 1 ? "yes" : "no"}
+                >
+                  {field("시작일", "start", room?.start || today, "date")}
+                  {!base && field("종료일", "end", today, "date")}
+                </div>
+                <div hidden={!room && step !== 2}>
+                  {[
+                    [
+                      "혼자",
+                      "친구",
+                      "연인",
+                      "부부",
+                      "가족",
+                      "아이와",
+                      "부모님과",
+                    ],
+                    [
+                      "먹방",
+                      "여유롭게",
+                      "알차게",
+                      "쇼핑",
+                      "자연",
+                      "문화·예술",
+                      "액티비티",
+                      "사진",
+                      "카페",
+                      "휴양",
+                    ],
+                  ].map((tags, i) => (
+                    <section key={i}>
+                      <h3>
+                        {i ? "어떤 여행을 원하세요?" : "누구와 떠나세요?"}
+                      </h3>
+                      <div className="tagGrid">
+                        {tags.map((t) => (
+                          <label key={t}>
+                            <input
+                              name="tags"
+                              type="checkbox"
+                              value={t}
+                              defaultChecked={base?.tags?.includes(t)}
+                            />
+                            {t}
+                          </label>
+                        ))}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+                <div hidden={!room && step !== 3}>
+                  <p>
+                    초대받은 동행자와만 공유됩니다. 방장이 나중에 템플릿을 따로
+                    공개할 수 있어요.
+                  </p>
+                  {field("총 예산 (원)", "budget", room?.budget || 0, "number")}
+                  <label>
+                    현지 통화 (3자리 코드)
+                    <input
+                      list="codes"
+                      value={currency}
+                      maxLength={3}
+                      required
+                      disabled={!!room?.lists[5].length}
+                      onChange={(e) => C(e.target.value.toUpperCase())}
+                    />
+                  </label>
+                  <datalist id="codes">
+                    {Object.keys(rates).map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </datalist>
+                  {currency !== "KRW" && (
+                    <div key={currency}>
+                      {field(
+                        "1 " + currency + "당 원화 · 예시 환율을 확인하세요",
+                        "rate",
+                        room?.currency === currency
+                          ? room.rate
+                          : rates[currency] || 1,
+                        "number",
+                      )}
+                    </div>
+                  )}
+                </div>
+                {!room && step > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stepTo(step - 1);
+                      E("");
+                    }}
+                  >
+                    이전
+                  </button>
                 )}
               </>
             ) : form === "프로필 수정" ? (
@@ -980,9 +1190,10 @@ export default function Page() {
             ) : form === "템플릿 공유" ? (
               <>
                 <p>
-                  가입한 모든 회원에게 닉네임과 여행지, 일정, 맛집, 준비물,
-                  코디가 공개됩니다. 메모에 개인정보가 없는지 확인하세요. 예약과
-                  가계부, 완료 표시는 제외됩니다.
+                  가입한 모든 회원에게 닉네임과 여행지, 스타일, 일정과 후보
+                  장소, 맛집, 준비물, 공동 드레스코드가 공개됩니다. 개인 코디와
+                  코디함은 제외됩니다. 메모에 개인정보가 없는지 확인하세요.
+                  예약과 가계부, 완료 표시는 제외됩니다.
                 </p>
                 {field("템플릿 제목", "name", room?.name)}
               </>
@@ -1023,9 +1234,11 @@ export default function Page() {
             <p role="alert">{err}</p>
             <button className="primary">
               {form === "여행 만들기"
-                ? plan
-                  ? "복사해서 시작"
-                  : "여행 만들기"
+                ? step < 3
+                  ? "다음"
+                  : plan
+                    ? "복사해서 시작"
+                    : "여행 만들기"
                 : form === "코드로 참여"
                   ? "참여하기"
                   : form === "템플릿 공유"

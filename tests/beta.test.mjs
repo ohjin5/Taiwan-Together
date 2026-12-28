@@ -9,6 +9,9 @@ test("beta rooms and snapshots", async () => {
     await db.exec(`create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key);
  create function auth.uid() returns uuid language sql as $$ select current_setting('app.uid')::uuid $$;`);
     await db.exec(readFileSync("supabase/migrations/002_beta.sql", "utf8"));
+    await db.exec(
+      readFileSync("supabase/migrations/004_itinerary.sql", "utf8"),
+    );
     const people = (
       await db.query(
         "insert into auth.users select gen_random_uuid() from generate_series(1,3) returning id",
@@ -29,6 +32,25 @@ test("beta rooms and snapshots", async () => {
     }
     const doc = initial("2026-12-28").trips[0],
       id = doc.id;
+    doc.tags = ["커플", "미식"];
+    doc.lists[0][0].sid = "first";
+    const alt = {
+      name: "후보",
+      day: 0,
+      scope: "stop",
+      anchor: "first",
+      gid: "example",
+    };
+    doc.lists[0].push(alt);
+    await assert.rejects(
+      api("create", {
+        id,
+        doc: {
+          ...doc,
+          lists: [[{ ...alt, anchor: "missing" }], [], [], [], [], []],
+        },
+      }),
+    );
     doc.lists[4].push({ name: "SECRET", day: 0 });
     await api("create", { id, doc });
     await api("invite", { id, rev: 1 });
@@ -46,6 +68,8 @@ test("beta rooms and snapshots", async () => {
     const state = await api("load");
     assert.equal(state.trips.length, 0);
     assert.equal(state.plans.length, 1);
+    assert.deepEqual(state.plans[0].tags, doc.tags);
+    assert.deepEqual(state.plans[0].lists[0].at(-1), alt);
     assert(!JSON.stringify(state).includes("SECRET"));
     await assert.rejects(api("unpublish", { id: state.plans[0].pid }));
     await api("create", {

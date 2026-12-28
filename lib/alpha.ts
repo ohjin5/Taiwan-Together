@@ -9,6 +9,12 @@ export const sections = [
   "동행자",
 ];
 export type Entry = {
+  original?: string;
+  sid?: string;
+  gid?: string;
+  scope?: "day" | "trip" | "stop";
+  anchor?: string;
+  kind?: string;
   name: string;
   note?: string;
   day: number;
@@ -21,6 +27,7 @@ export type Entry = {
 };
 export type Plan = {
   pid?: string;
+  tags?: string[];
   publisher?: string;
   name: string;
   city: string;
@@ -208,6 +215,11 @@ export function readPlan(text: string): Plan {
     return items.map((r) => {
       if (!Number.isInteger(r.day) || r.day < 0 || r.day >= v.days) fail();
       return {
+        sid: r.sid ? str(r.sid, 80) : undefined,
+        anchor: r.anchor ? str(r.anchor, 80) : undefined,
+        scope: ["day", "trip", "stop"].includes(r.scope) ? r.scope : undefined,
+        gid: r.gid ? str(r.gid, 512) : undefined,
+        kind: r.kind ? str(r.kind, 40) : undefined,
         name: str(r.name),
         day: r.day,
         note: r.note ? str(r.note, 8000) : "",
@@ -221,6 +233,9 @@ export function readPlan(text: string): Plan {
     });
   });
   return {
+    tags: Array.isArray(v.tags)
+      ? v.tags.slice(0, 20).map((x: unknown) => str(x, 40))
+      : [],
     name: str(v.name),
     city: str(v.city),
     author: str(v.author),

@@ -39,6 +39,8 @@ export function Animal({
     dark = type === 7 || type === 4;
   const [top, pants, coat, shoes, bag, hat] = (outfit || look(0, "", type % 2))
     .items;
+  const glasses = outfit?.items?.[6],
+    mood = outfit?.items?.[7]?.type || 0;
   const fill = travel ? (type === 0 ? "#ff81aa" : "#90c5f4") : top.color;
   const ears = [-1, 1].map((side) => (
     <g key={side} transform={side === 1 ? "" : "translate(140 0) scale(-1 1)"}>
@@ -161,6 +163,14 @@ export function Animal({
                 d="M48 95Q34 115 36 143Q66 151 104 143Q105 110 92 95Z"
                 fill={fill}
               />
+              {!travel && top.type === 5 && (
+                <path
+                  d="M43 115H97M40 124H100M40 133H100M40 141H100"
+                  stroke="#fff"
+                  strokeOpacity=".78"
+                  strokeWidth="4"
+                />
+              )}
               {!travel && top.type === 2 && (
                 <path
                   d="M50 116L57 123L64 116L71 123L78 116L85 123L92 116M49 126L56 133L63 126L70 133L77 126L84 133L91 126"
@@ -301,14 +311,31 @@ export function Animal({
                 {type === 4 && (
                   <ellipse cx={x} cy="74" rx="13" ry="14" fill={ink} />
                 )}
-                <ellipse
-                  cx={x}
-                  cy="74"
-                  rx="4.3"
-                  ry="5.4"
-                  fill={type === 4 ? "white" : "#332021"}
-                />
-                <circle cx={x + 1} cy="72" r="1.25" fill="white" />
+                {mood === 1 || (mood === 2 && x === 93) ? (
+                  <path
+                    d={`M${x - 6} 76q6 -9 12 0`}
+                    stroke={type === 4 ? "white" : ink}
+                    strokeWidth="3"
+                    fill="none"
+                  />
+                ) : mood === 3 ? (
+                  <path
+                    transform={`translate(${x} 74)`}
+                    d="M0 6C-18 -4 -5 -12 0 -5C5 -12 18 -4 0 6"
+                    fill="#f34779"
+                  />
+                ) : (
+                  <>
+                    <ellipse
+                      cx={x}
+                      cy="74"
+                      rx="4.3"
+                      ry="5.4"
+                      fill={type === 4 ? "white" : "#332021"}
+                    />
+                    <circle cx={x + 1} cy="72" r="1.25" fill="white" />
+                  </>
+                )}
                 <ellipse
                   cx={x === 47 ? 35 : 105}
                   cy="85"
@@ -341,6 +368,33 @@ export function Animal({
                 fill="none"
                 strokeWidth="2.8"
               />
+            )}
+            {!face && glasses?.type > 0 && (
+              <g
+                stroke={glasses.color}
+                fill={glasses.type === 2 ? "#272233" : "none"}
+                fillOpacity=".87"
+                strokeWidth="3.3"
+              >
+                <path
+                  d="M62 74Q70 69 78 74M32 72L18 67M108 72L122 67"
+                  fill="none"
+                />
+                {[47, 93].map((x) =>
+                  glasses.type === 1 ? (
+                    <circle key={x} cx={x} cy="74" r="15" />
+                  ) : (
+                    <rect
+                      key={x}
+                      x={x - 15}
+                      y="63"
+                      width="30"
+                      height="22"
+                      rx={glasses.type === 2 ? 9 : 4}
+                    />
+                  ),
+                )}
+              </g>
             )}
             {type === 2 && (
               <path

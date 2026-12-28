@@ -1,4 +1,7 @@
+import "./wardrobe.css";
+import "leaflet/dist/leaflet.css";
 import "./alpha.css";
+import "./planner.css";
 export const metadata = {
   title: "Trip Together · 함께 만드는 여행",
   description: "함께 쓰는 여행 다이어리",

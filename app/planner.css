@@ -1,0 +1,357 @@
+.stats,
+.steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.stats button {
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: 115px;
+  font-size: 14px;
+}
+.stats b {
+  font-size: 21px;
+}
+.stats progress {
+  accent-color: #df397d;
+  width: 100%;
+  height: 8px;
+}
+.steps {
+  gap: 3px;
+  margin: 10px 0 22px;
+}
+.steps b {
+  text-align: center;
+  padding: 9px 0;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.tagGrid,
+.tools,
+.stopLine {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.tagGrid {
+  margin: 10px 0 20px;
+}
+.tagGrid label,
+.tools button,
+.tools a,
+.tools select {
+  border-radius: 22px;
+  padding: 9px 12px;
+  background: #f8f3f6;
+  margin: 0;
+  cursor: pointer;
+  font-size: 13px;
+}
+.tagGrid label:has(:checked),
+.tools .on,
+.tools button:hover {
+  background: #ffdcea;
+  color: #a91957;
+}
+.tagGrid label {
+  position: relative;
+}
+.tagGrid input {
+  position: absolute;
+  opacity: 0;
+}
+.tagGrid label:focus-within {
+  outline: 2px solid pink;
+}
+.tools button:disabled {
+  opacity: 0.38;
+}
+.tools select {
+  max-width: 160px;
+}
+select {
+  border: 1px solid #ecdfe8;
+  color: inherit;
+  font: inherit;
+  background: white;
+  border-radius: 12px;
+  padding: 12px;
+  width: 100%;
+  margin-top: 6px;
+}
+.mapBox,
+.mapHint,
+.stop {
+  border: 1px solid #f2e1ea;
+  background: white;
+  border-radius: 18px;
+  padding: 14px;
+  margin: 10px 0;
+}
+.mapBox {
+  resize: vertical;
+  overflow: auto;
+  min-height: 90px;
+  max-height: 80dvh;
+}
+.googleCanvas {
+  border-radius: 12px;
+  min-height: 240px;
+  margin-bottom: 10px;
+}
+.mapBox .actions button {
+  font-size: 13px;
+  padding: 8px;
+  background: #fff0f7;
+}
+.mapBox small {
+  display: block;
+  margin-top: 8px;
+}
+.routePin,
+.number {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  background: #d93779;
+  color: white;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+.routePin {
+  border: 3px solid white;
+  box-shadow: 0 3px 7px #32122555;
+  font-size: 15px;
+}
+.routePin.option {
+  border-style: dashed;
+  font-size: 20px;
+  opacity: 0.85;
+}
+.routePin.picked {
+  outline: 4px solid #ff8fb9;
+  scale: 1.18;
+}
+.stopLine {
+  flex-wrap: nowrap;
+}
+.stopLine img {
+  width: 56px;
+  height: 56px;
+  border-radius: 13px;
+  object-fit: cover;
+}
+.stopTitle {
+  flex: 1;
+  min-width: 0;
+  display: block;
+  text-align: left;
+  padding: 5px;
+}
+.stopTitle strong {
+  display: block;
+  font-size: 17px;
+  margin: 4px 0;
+}
+.stopLine button:last-child:not(.stopTitle) {
+  padding: 7px;
+}
+.stop .tools {
+  margin-top: 10px;
+}
+.stop.selected {
+  border-color: #df397d;
+  box-shadow: 0 4px 16px #e9428519;
+}
+.leg {
+  margin: 0 0 11px;
+  border-left: 2px dotted #efb7cd;
+  padding-left: 12px;
+}
+summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: 12px 0;
+}
+.dayBlock {
+  margin-top: 12px;
+}
+.stop summary {
+  font-size: 14px;
+  color: #a83167;
+  padding-bottom: 0;
+}
+.planner .line {
+  margin-top: 16px;
+}
+.planner .line button {
+  font-size: 14px;
+  padding: 10px;
+}
+.planner .line .tools {
+  gap: 3px;
+}
+.tabs {
+  scrollbar-width: thin;
+}
+@media (max-width: 760px) {
+  .stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .stats button {
+    min-height: 96px;
+  }
+  .stats b {
+    font-size: 18px;
+  }
+  .stop {
+    padding: 12px;
+  }
+  .stopLine img {
+    width: 42px;
+    height: 42px;
+  }
+  .tools button,
+  .tools a {
+    padding: 8px;
+  }
+  .mapBox {
+    padding: 8px;
+  }
+  .planner .line button {
+    padding: 9px;
+  }
+  .steps b {
+    font-size: 12px;
+  }
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0;
+  font-size: 12px;
+}
+.legend span {
+  border-left: 7px solid;
+  padding-left: 4px;
+}
+.saving {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #422332;
+  color: white;
+  padding: 10px 20px;
+  z-index: 10;
+  border-radius: 24px;
+  pointer-events: none;
+}
+.googleCanvas button:not(.routePin) {
+  display: initial;
+  letter-spacing: normal;
+  padding: 0;
+}
+.googleCanvas button:hover {
+  transform: none;
+}
+.leafCanvas {
+  height: 320px;
+  position: relative;
+  isolation: isolate;
+  border-radius: 14px;
+  margin-bottom: 10px;
+}
+.leafCanvas .leaflet-control-attribution a {
+  display: inline;
+  font-size: 11px;
+  line-height: 1.2;
+}
+.leafCanvas .leaflet-control-zoom a {
+  display: block;
+}
+.leafCanvas img.leaflet-tile {
+  border-radius: 0;
+}
+.ttPin span {
+  display: grid;
+  place-items: center;
+  font:
+    800 15px Trip,
+    sans-serif;
+  background: #da396d;
+  color: #fff;
+  border: 3px solid white;
+  border-radius: 50%;
+  height: 32px;
+  width: 32px;
+  box-shadow: 0 3px 9px #32152655;
+}
+.ttPin.picked span {
+  outline: 4px solid #fa9bbc;
+  scale: 1.2;
+}
+.locator button,
+.scraps form .primary {
+  margin-top: 12px;
+}
+.locator button {
+  background: #fff1f6;
+  font-size: 14px;
+}
+.locator .line button,
+.reply button,
+.scraps .line button {
+  flex-shrink: 0;
+}
+.locator a {
+  font-size: 11px;
+}
+.scraps .panel {
+  max-width: none;
+  padding: 18px;
+}
+.scraps h3 {
+  font-size: 21px;
+  margin-top: 16px;
+}
+.scraps p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.scraps .social {
+  border-top: 1px solid #f2e4e9;
+  padding-top: 14px;
+  margin-top: 18px;
+}
+.scraps .reply {
+  display: flex;
+  border: 0;
+  box-shadow: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  gap: 6px;
+}
+.scraps .reply button {
+  width: auto;
+  color: #ce2468;
+}
+.scraps summary svg {
+  vertical-align: middle;
+}
+.scraps .tools a {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.scraps .line {
+  flex-wrap: wrap;
+}
+.scraps .days {
+  padding-top: 4px;
+}
