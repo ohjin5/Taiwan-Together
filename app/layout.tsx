@@ -1,8 +1,8 @@
-import "./globals.css";
+import "./alpha.css";
 export const metadata = {
-  title: "Taiwan Together · 우리 둘의 대만 여행",
-  description: "타이베이 3박 4일, 함께 쓰는 여행 다이어리",
-  appleWebApp: { capable: true, title: "Taiwan" },
+  title: "Trip Together · 함께 만드는 여행",
+  description: "함께 쓰는 여행 다이어리",
+  appleWebApp: { capable: true, title: "Trip Together" },
   icons: { apple: "/icon192.png" },
 };
 export const viewport = {

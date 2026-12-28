@@ -1,2146 +1,970 @@
 "use client";
-import { sources } from "../lib/sources";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, FormEvent } from "react";
 import {
-  House,
-  MapPinned,
-  Luggage,
-  Utensils,
-  Wallet,
-  CalendarDays,
   Plane,
-  Settings,
-  Bell,
-  ChevronRight,
-  Check,
   Plus,
-  Heart,
-  MapPin,
-  ArrowUpRight,
-  Shirt,
+  ArrowLeft,
+  BookOpen,
+  House,
+  UserRound,
   Ticket,
-  Hotel,
-  Camera,
-  ArrowUp,
-  ArrowDown,
-  GripVertical,
-  ChevronLeft,
-  Star,
-  ArrowRight,
-  SlidersHorizontal,
-  BookMarked,
-  PenLine,
-  Compass,
-  NotebookPen,
-  CloudOff,
-  CheckCheck,
-  Clock,
-  Bookmark,
-  Search,
-  Sparkles,
-  PlaneTakeoff,
-  PlaneLanding,
-  CircleCheckBig,
-  PiggyBank,
-  ReceiptText,
+  ChevronRight,
   Copy,
-  Download,
-  Send,
-  ExternalLink,
+  MapPin,
+  PenLine,
   Trash2,
-  Menu,
-  ImagePlus,
 } from "lucide-react";
-import { Animal, Pair } from "./animals";
+import { Animal, animals } from "./animals";
 import {
-  Brand,
-  Faces,
-  Head,
-  Dialog,
-  Login,
-  Link,
-  MapLinks,
-  FileLink,
-  Tick,
-  Add,
-  Field,
-  Flag,
-} from "./ui";
-import { useTrip, client } from "../lib/useTrip";
-import { dates, days, tours, hotel, codes } from "../lib/seed";
-import {
-  Row,
-  Change,
-  look,
-  today,
-  won,
-  totals,
-  money,
-  exportData,
-  parts,
-  styles,
-  palette,
-  shareA,
-} from "../lib/model";
-
-const nav = ["홈", "일정", "준비물", "먹방", "가계부", "예약", "데일리 코디"];
-const icons = [House, MapPinned, Luggage, Utensils, Wallet, Ticket, Shirt];
-const titles = [
-  "",
-  "여행 일정",
-  "준비물",
-  "먹방 도장깨기",
-  "우리 가계부",
-  "예약 관리",
-  "데일리 코디",
-];
-const uid = () => crypto.randomUUID();
-const sorted = (list: Row[]) => [...list].sort((a, b) => a.order - b.order);
-const photo = (x: Row) => "/" + x.img + ".webp";
-const valid = (url: string) => /^https?:\/\//.test(url);
-const category = ["식비", "교통", "쇼핑", "관광", "숙박", "항공", "기타"];
-const confirmed = (x: Row) =>
-  ["예약 완료", "발권 완료", "이용 완료", "불필요", "취소"].includes(x.status);
-const download = (name: string, value: string) => {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(
-    new Blob([value], {
-      type: name.endsWith("csv") ? "text/csv" : "application/json",
-    }),
-  );
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  initial,
+  readPlan,
+  copyPlan,
+  publish,
+  dateAt,
+  sections,
+  uid,
+  State,
+  Trip,
+  Plan,
+  Entry,
+} from "../lib/alpha";
+const key = "trip-together-alpha-1";
+const won = (n: number) => Math.round(n).toLocaleString("ko") + "원";
+const localDay = () => new Date().toLocaleDateString("sv-SE");
+const photo = (n: string) => "/" + n + ".webp";
+const cover = (p: Plan) =>
+  p.cover === "food" ? "night" : p.cover === "sea" ? "sky" : p.cover;
+const rates: Record<string, number> = {
+  TWD: 44,
+  JPY: 9,
+  KRW: 1,
+  VND: 0.055,
+  USD: 1400,
+  EUR: 1500,
+  THB: 40,
 };
-function Label({ children }: { children: React.ReactNode }) {
-  return <span className="tag">{children}</span>;
+async function digest(password: string, salt: string) {
+  const enc = new TextEncoder();
+  const k = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
+  return btoa(
+    String.fromCharCode(
+      ...new Uint8Array(
+        await crypto.subtle.deriveBits(
+          {
+            name: "PBKDF2",
+            salt: enc.encode(salt),
+            iterations: 600000,
+            hash: "SHA-256",
+          },
+          k,
+          256,
+        ),
+      ),
+    ),
+  );
 }
 export default function Page() {
-  const t = useTrip();
-  const { db, people, me, tell } = t;
-  const [tab, setTab] = useState(0),
-    [day, setDay] = useState(0),
-    [part, select] = useState(0),
-    [date, setDate] = useState(dates[0]);
-  const [filter, filterBy] = useState("전체"),
-    [area, chooseArea] = useState(""),
-    [search, query] = useState("");
-  const [modal, open] = useState(""),
-    [x, set] = useState<Row>({ id: "" }),
-    [file, attach] = useState<File>(),
-    [rev, version] = useState(0);
-  const [token, invite] = useState(""),
-    [uploading, spin] = useState(false);
-  const drag = useRef("");
+  const [db, set] = useState<State>(),
+    [page, go] = useState("홈"),
+    [id, select] = useState(""),
+    [plan, preview] = useState<Plan>(),
+    [day, D] = useState(0),
+    [tab, T] = useState(0),
+    [form, F] = useState(""),
+    [idx, I] = useState(-1),
+    [animal, A] = useState(0),
+    [currency, C] = useState("KRW"),
+    [q, Q] = useState(""),
+    [err, E] = useState("");
   useEffect(() => {
-    const update = () => setDate(today());
-    update();
-    const id = setInterval(update, 30000);
-    return () => clearInterval(id);
+    const saved = localStorage.getItem(key);
+    const state = saved ? JSON.parse(saved) : initial(localDay());
+    set(state);
+    localStorage.setItem(key, JSON.stringify(state));
   }, []);
-  const active = Math.min(
-    3,
-    Math.max(
-      0,
-      Math.round((Date.parse(date) - Date.parse(dates[0])) / 86400000),
-    ),
-  );
   useEffect(() => {
-    setDay(active);
-  }, [active]);
-  useEffect(() => {
-    if (!t.message) return;
-    const tm = setTimeout(() => tell(""), 4800);
-    return () => clearTimeout(tm);
-  }, [t.message]);
-  const go = (i: number) => {
-    tell("");
-    setTab(i);
-    open("");
-    filterBy("전체");
-    query("");
-    chooseArea("");
-    window.scrollTo({ top: 0 });
-  };
-  const edit = (k: string, row: Row = { id: uid() }) => {
-    tell("");
-    set({ ...row });
-    version(t.rev);
-    attach(undefined);
-    open(k);
-  };
-  const find = (k: string, id: string) => db[k].find((r) => r.id === id);
-  const save = (kind: string, row: Row, del = false) =>
-    t.save([{ kind, row, del }]);
-  const member = (id: string) => people.find((p) => p.id === id);
-  const who = (id: string) => member(id)?.name || (id ? "메이트" : "미지정");
-  const owners = [["", "미지정"], ...people.map((p) => [p.id, p.name])];
-  const checks = sorted(db.checklist_items),
-    left = checks.filter((a) => !a.done);
-  const percent = checks.length
-    ? Math.round((100 * (checks.length - left.length)) / checks.length)
-    : 0;
-  const stamps = new Set(db.food_logs.filter((r) => r.done).map((r) => r.food));
-  const needed = db.bookings.filter(
-    (r) => r.status === "예약 필요" || r.status === "진행 중",
-  );
-  const settings = db.trip_settings[0],
-    expenses = [...db.expenses].sort((a, b) =>
-      String(b.time).localeCompare(a.time),
-    ),
-    summary = totals(expenses);
-  const balance = settings.budget - summary.total;
-  const totalFoods = db.foods.length;
-  const plans = sorted(db.itinerary_items.filter((a) => a.day === day));
-  const visited = (r: Row) => find("itinerary_visits", r.id);
-  const next = plans.find((a) => !visited(a));
-  const until = Math.round(
-    (Date.parse(dates[0]) - Date.parse(date)) / 86400000,
-  );
-  const dDay =
-    until > 0
-      ? "D-" + until
-      : until === 0
-        ? "D-Day"
-        : until >= -3
-          ? "DAY " + (1 - until)
-          : "D+" + -until;
-  const dress = find("daily_dress_codes", String(day))!;
-  const outfit = (id: string) =>
-    find("daily_outfits", id + "_" + day) || look(day, id, Number(id === "b"));
-  const matches =
-    people.length === 2
-      ? Array.from(
-          new Set<string>(
-            outfit("a")
-              .items.filter(
-                (a: any, i: number) => a.type || [0, 1, 3].includes(i),
-              )
-              .map((a: any) => a.color)
-              .filter((c: string) =>
-                outfit("b").items.some(
-                  (a: any, i: number) =>
-                    (a.type || [0, 1, 3].includes(i)) && a.color === c,
-                ),
-              ),
-          ),
-        )
-      : [];
-  const pairDone =
-    people.length === 2 && people.every((p) => outfit(p.id).done);
-  const addExpense = (row: Partial<Row> = {}) =>
-    edit("expenses", {
-      id: uid(),
-      time:
-        today() +
-        "T" +
-        new Date()
-          .toLocaleTimeString("sv-SE", { timeZone: "Asia/Taipei" })
-          .slice(0, 5),
-      payer: me,
-      mode: "%",
-      share: 50,
-      category: "식비",
-      currency: "TWD",
-      rate: settings.rate,
-      ...row,
-    });
-  const addTask = (name = "", category = "기타") =>
-    edit("checklist_items", {
-      id: uid(),
-      name,
-      qty: 1,
-      category,
-      order: Math.max(0, ...checks.map((r) => r.order)) + 1,
-    });
-  const toggleTask = (r: Row) =>
-    save("checklist_items", { ...r, done: !r.done, by: r.done ? "" : me });
-  const toggleVisit = (r: Row) =>
-    save("itinerary_visits", { id: r.id, item: r.id, by: me }, !!visited(r));
-  function reorder(list: Row[], kind: string, id: string, idx: number) {
-    const a = list.findIndex((r) => r.id === id);
-    if (a < 0 || idx < 0 || idx >= list.length || a === idx) return;
-    if (kind === "checklist_items" && list[a].owner && list[a].owner !== me)
-      return tell("개인 준비물은 본인이 정렬할 수 있어요.");
-    if (kind === "checklist_items") {
-      const others = list.filter((r) => r.id !== id);
-      const after = others[idx]?.order ?? (others.at(-1)?.order ?? -1) + 2;
-      const before = others[idx - 1]?.order ?? after - 2;
-      return save(kind, { ...list[a], order: (before + after) / 2 });
+    window.scrollTo(0, 0);
+  }, [page, id, tab]);
+  if (!db) return <div>Trip Together …</div>;
+  const state = db;
+  function save(next: Partial<State>) {
+    const s = { ...state, ...next };
+    try {
+      localStorage.setItem(key, JSON.stringify(s));
+      set(s);
+    } catch {
+      alert("브라우저 저장 공간이 부족해 변경 사항을 저장하지 못했습니다.");
     }
-    const rows = [...list];
-    rows.splice(idx, 0, ...rows.splice(a, 1));
-    t.save(
-      rows
-        .map((r, order) => ({ kind, row: { ...r, order } }))
-        .filter(
-          (op) => list.find((r) => r.id === op.row.id)?.order !== op.row.order,
-        ),
-    );
   }
-  function sortProps(kind: string, list: Row[], id: string, i: number) {
-    return {
-      draggable: true,
-      onDragStart: () => (drag.current = id),
-      onDragOver: (e: any) => e.preventDefault(),
-      onDrop: () => reorder(list, kind, drag.current, i),
-    };
+  const me = state.users.find((u) => u.id === state.active);
+  const trips = state.trips
+    .filter((t) => t.members.includes(state.active))
+    .sort((a, b) => a.start.localeCompare(b.start));
+  const room = trips.find((t) => t.id === id);
+  const p = page === "미리보기" ? plan : room;
+  const owner = room?.members[0] === state.active;
+  function open(t: Trip) {
+    select(t.id);
+    go("여행");
+    T(0);
+    D(0);
+    F("");
   }
-  function arrows(kind: string, list: Row[], id: string, i: number) {
-    return (
-      <div className="sort">
-        <button
-          disabled={!i}
-          aria-label="위로"
-          onClick={() => reorder(list, kind, id, i - 1)}
-        >
-          <ArrowUp />
-        </button>
-        <button
-          disabled={i === list.length - 1}
-          aria-label="아래로"
-          onClick={() => reorder(list, kind, id, i + 1)}
-        >
-          <ArrowDown />
-        </button>
-      </div>
-    );
+  function home(dest = "홈") {
+    go(dest);
+    F("");
+    select("");
+    preview(undefined);
+    Q("");
+    E("");
   }
-  const tabs = (
-    <div className="daytabs">
-      {days.map((s, i) => (
-        <button
-          key={s}
-          className={day === i ? "active" : ""}
-          onClick={() => {
-            setDay(i);
-            select(0);
-          }}
-        >
-          <b>DAY {i + 1}</b>
-          {s}
-        </button>
-      ))}
-    </div>
-  );
-  function quickLook() {
-    return (
-      <button className="mini line" onClick={() => go(6)}>
-        <Shirt />
-        <b>{dress.name}</b>
-        <span>{dress.code}</span>
-        <div className="ml-auto flex">
-          {people.map((p) => (
-            <Animal type={p.animal} key={p.id} outfit={outfit(p.id)} />
-          ))}
-        </div>
-        <ChevronRight />
-      </button>
-    );
+  function modal(s: string) {
+    F(s);
+    E("");
   }
-  function looks() {
-    return (
-      <div className={"looks " + (pairDone ? "dance" : "")}>
-        {people.map((p) => (
-          <div key={p.id}>
-            <Animal
-              type={p.animal}
-              outfit={
-                modal === "daily_outfits" && p.id === me ? x : outfit(p.id)
-              }
-            />
-            <b>
-              {p.name}
-              {outfit(p.id).done && <Check size={15} />}
-            </b>
-          </div>
-        ))}
-        {people.length === 1 && (
-          <button className="empty" onClick={() => edit("settings")}>
-            <Plus />
-            메이트 초대
-          </button>
-        )}
-        <Heart fill="currentColor" strokeWidth={0} />
-      </div>
-    );
+  function update(v: Partial<Trip>) {
+    save({ trips: state.trips.map((t) => (t.id === id ? { ...t, ...v } : t)) });
   }
-  function timeline(home = false) {
-    return (
-      <div className={home ? "timeline compact" : "timeline"}>
-        {(home ? plans.filter((r) => !visited(r)).slice(0, 3) : plans).map(
-          (r, i) => (
-            <article
-              key={r.id}
-              {...(home ? {} : sortProps("itinerary_items", plans, r.id, i))}
-            >
-              <div className="clock">
-                {r.time}
-                <small>
-                  {r.img === "flight" || r.id === "i0_1" || r.id === "i3_9"
-                    ? "현지"
-                    : "제안"}
-                </small>
-              </div>
-              <div className="track">
-                <Tick
-                  done={!!visited(r)}
-                  label={r.name + " 방문 완료"}
-                  action={() => toggleVisit(r)}
-                />
-              </div>
-              <button
-                className="stop"
-                onClick={() => edit("itinerary_items", r)}
-              >
-                <img
-                  loading="lazy"
-                  decoding="async"
-                  src={photo(r)}
-                  alt={r.name}
-                />
-                <div>
-                  <strong className={visited(r) ? "strike" : ""}>
-                    {r.name}
-                  </strong>
-                  <small>
-                    {home
-                      ? r.desc
-                      : r.move +
-                        " · " +
-                        r.duration +
-                        "분" +
-                        (r.reserved ? " · 예약" : "")}
-                  </small>
-                  {!home && <p>{r.desc}</p>}
-                </div>
-                {home && <ChevronRight />}
-              </button>
-              {!home && (
-                <>
-                  <div className="detail">
-                    <MapLinks place={r.place || r.name} />
-                    {r.cost > 0 && <small>NT$ {r.cost}</small>}
-                    {r.food && <span>{r.food}</span>}
-                    {r.note && <p>{r.note}</p>}
-                    {visited(r) && (
-                      <Faces
-                        people={people.filter((p) => p.id === visited(r)?.by)}
-                      />
-                    )}
-                  </div>
-                  {arrows("itinerary_items", plans, r.id, i)}
-                </>
-              )}
-            </article>
-          ),
-        )}
-        {!plans.length ? (
-          <p>새 일정을 추가해 보세요.</p>
-        ) : (
-          home && !next && <p>오늘 일정 완료!</p>
-        )}
-      </div>
-    );
+  function rows(list: Entry[]) {
+    update({ lists: room!.lists.map((l, i) => (i === tab ? list : l)) });
   }
-  const pop = t.message && (
-    <button role="status" className="toast" onClick={() => tell("")}>
-      {t.message}
-    </button>
-  );
-  if (t.stage !== "ready")
-    return (
-      <>
-        <Login trip={t} />
-        {pop}
-      </>
-    );
-  const navButtons = nav.slice(0, 5).map((name, i) => {
-    const Icon = icons[i];
-    return (
-      <button
-        key={name}
-        className={tab === i ? "active" : ""}
-        onClick={() => go(i)}
-      >
-        <Icon size={20} />
-        {name}
-      </button>
-    );
-  });
-  const newItem = () =>
-    edit("itinerary_items", {
-      id: uid(),
-      day,
-      order: Math.max(-1, ...plans.map((r) => r.order)) + 1,
-      img: "hero",
-      time: "12:00",
-      duration: 60,
-      move: "도보",
-    });
-  const rate = (stamps.size / totalFoods) * 100;
-  const taskList = checks.filter(
-    (r) =>
-      (filter === "전체" ||
-        (filter === "미완료" && !r.done) ||
-        filter === r.category ||
-        (filter === "내 준비물" && r.owner === me)) &&
-      r.name.includes(search),
-  );
-  const foodList = db.foods.filter(
-    (f) =>
-      (filter === "전체" ||
-        f.category === filter ||
-        (filter === "필수 추천" && f.must) ||
-        (filter === "미완료" && !stamps.has(f.id)) ||
-        (filter === "즐겨찾기" && find("favorites", me + "_" + f.id))) &&
-      (!area || f.stores.some(([a]: string[]) => a === area)) &&
-      JSON.stringify(f).toLowerCase().includes(search.toLowerCase()),
-  );
-  const field = (
-    k: string,
+  function create(template?: Plan) {
+    preview(template);
+    C(template?.currency || "KRW");
+    modal("여행 만들기");
+  }
+  const today = localDay();
+  const list = p?.lists[tab] || [];
+  const entry = list[idx];
+  const total =
+    room?.lists[5].reduce((s, r) => s + (r.amount || 0) * (r.rate || 1), 0) ||
+    0;
+  function field(
     label: string,
+    name: string,
+    value: string | number = "",
     type = "text",
-    options?: (string | string[])[],
-    required = false,
-    min?: number,
-    max?: number,
-  ) => <Field {...{ label, k, x, set, type, options, required, min, max }} />;
-  const flag = (k: string, label: string) => <Flag {...{ label, k, x, set }} />;
-  const expense = find("expenses", x.id);
-  const codeRow = outfit(me);
-  const linked = find("bookings", x.id);
-  const log = find("food_logs", me + "_" + x.id);
-  const filePick = (
-    <>
-      <FileLink path={x.file} />
+    required = true,
+  ) {
+    return (
       <label>
-        <span className="line">
-          <ImagePlus />{" "}
-          {modal === "bookings"
-            ? "비공개 바우처 · PDF 또는 사진"
-            : modal === "expenses"
-              ? "영수증 사진"
-              : "사진 첨부"}
-        </span>
+        {label}
         <input
-          type="file"
-          accept={
-            "image/png,image/jpeg,image/webp" +
-            (modal === "bookings" ? ",application/pdf" : "")
-          }
-          onChange={(e) => attach(e.target.files?.[0])}
+          name={name}
+          defaultValue={value}
+          type={type}
+          required={required}
+          min={type === "number" ? 0 : undefined}
+          step={type === "number" ? "any" : undefined}
+          maxLength={100}
         />
       </label>
-      {x.file && (
-        <button
-          type="button"
-          className="more"
-          onClick={() => set({ ...x, file: null })}
-        >
-          첨부 해제
-        </button>
-      )}
-    </>
-  );
-  async function submit(del = false) {
-    if (t.busy || uploading) return;
-    if (t.rev !== rev)
-      return tell("다른 변경이 있어요. 닫고 다시 확인해 주세요.");
-    tell("");
-    if (del && !window.confirm("이 항목을 삭제할까요?")) return;
-    const row = { ...x };
-    if (!del && typeof row.name === "string" && !row.name.trim())
-      return tell("이름을 입력해 주세요.");
-    const changes: Change[] = [{ kind: modal, row, del }];
-    if (modal === "checklist_items") {
-      if (row.owner && row.owner !== me)
-        return tell("개인 준비물은 본인만 지정할 수 있어요.");
-      if (!row.qty || !Number.isInteger(row.qty))
-        return tell("수량은 정수로 입력해 주세요.");
-    }
-    if (modal === "expenses") {
-      if (!del && row.mode === "원" && !Number.isInteger(row.share))
-        return tell("원화 부담금은 정수로 입력해 주세요.");
-      if (!del && row.payer && !member(row.payer))
-        return tell("여행방에 참여한 결제자를 선택해 주세요.");
-      if (row.currency === "KRW") row.rate = 1;
-      if (!del && row.personal && !row.payer)
-        return tell("개인 지출 결제자를 선택해 주세요.");
-      if (
-        !del &&
-        (won(row) < 1 ||
-          row.share < 0 ||
-          row.share > (row.mode === "원" ? won(row) : 100) ||
-          (row.personal && !row.payer))
-      )
-        return tell("결제자와 부담 금액을 확인해 주세요.");
-      if (linked && del) return tell("예약의 금액을 0원으로 변경해 주세요.");
-      for (const s of db.settlements)
-        changes.push({ kind: "settlements", row: s, del: true });
-    }
-    if (modal === "bookings") {
-      if (row.link && !valid(row.link))
-        return tell("https:// 로 시작하는 링크를 입력해 주세요.");
-      if (del && expense)
-        return tell("먼저 예약의 금액을 0원으로 저장해 주세요.");
-      if (!del && row.amount !== undefined) {
-        const { amount } = row;
-        delete row.amount;
-        if (
-          amount &&
-          expense?.mode === "원" &&
-          expense.share > won({ ...expense, amount })
-        )
-          return tell(
-            "기존 부담금보다 금액이 작아요. 지출에서 부담금을 먼저 조정해 주세요.",
-          );
-        if (amount || expense) {
-          if (amount)
-            changes.push({
-              kind: "expenses",
-              row: expense
-                ? { ...expense, amount, name: row.name }
-                : {
-                    id: row.id,
-                    name: row.name,
-                    amount,
-                    category: "기타",
-                    pre: true,
-                    currency: "KRW",
-                    rate: 1,
-                    payer: "",
-                    mode: "%",
-                    share: 50,
-                  },
-            });
-          else if (!["b0", "b1", "b2"].includes(row.id))
-            changes.push({ kind: "expenses", row: expense!, del: true });
-          else return tell("초기 예약 금액은 1원 이상이어야 해요.");
-          for (const s of db.settlements)
-            changes.push({ kind: "settlements", row: s, del: true });
-        }
-      }
-    }
-    if (modal === "daily_outfits" && row.pack) {
-      row.items.forEach((v: any, i: number) => {
-        if (v.type || [0, 1, 3].includes(i)) {
-          const id = "wear_" + row.id + "_" + i;
-          changes.push({
-            kind: "checklist_items",
-            row: {
-              order: checks.length + i,
-              qty: 1,
-              category: "의류",
-              owner: me,
-              ...find("checklist_items", id),
-              name: days[day] + " " + styles[i][v.type] + " " + v.color,
-              id,
-            },
-          });
-        }
-      });
-      delete row.pack;
-    }
-    if (modal === "itinerary_items" && del && visited(row))
-      changes.unshift({
-        kind: "itinerary_visits",
-        row: visited(row)!,
-        del: true,
-      });
-    spin(true);
-    try {
-      if (file && !del) {
-        if (t.offline || !navigator.onLine)
-          return tell("다시 연결한 후 저장해 주세요.");
-        if (file.size > 8388608) throw Error("8MB 이하 파일을 선택해 주세요.");
-        row.file = await t.upload(file);
-      }
-      if (await t.save(changes, rev)) {
-        open("");
-        set({ id: "" });
-        attach(undefined);
-        tell(del ? "삭제했어요" : "저장했어요");
-      }
-    } catch (e) {
-      t.fail(e);
-    } finally {
-      spin(false);
-    }
-  }
-  function chips(opts: string[]) {
-    return (
-      <div className="chips">
-        {opts.map((o) => (
-          <button
-            key={o}
-            className={filter === o ? "active" : ""}
-            onClick={() => filterBy(o)}
-          >
-            {o}
-          </button>
-        ))}
-      </div>
     );
   }
-  const progress = (n: number) => (
-    <div className="bar">
-      <i style={{ width: n + "%" }} />
-    </div>
-  );
-  const budgetCard = (
-    <section className="card pad stack">
-      <Head>
-        총 지출
+  const faces = (
+    <div className="faces">
+      {animals.map((a, i) => (
         <button
           type="button"
-          className="icon ml-auto"
-          onClick={() => edit("trip_settings", settings)}
+          key={a}
+          aria-label={a}
+          className={animal === i ? "on" : ""}
+          onClick={() => A(i)}
         >
-          <SlidersHorizontal />
+          <Animal type={i} face />
         </button>
-      </Head>
-      <strong className="big">{money(summary.total)}</strong>
-      {progress((summary.total / settings.budget || 0) * 100)}
-      <div className="line between">
-        <span>예산 {money(settings.budget)}</span>
-        <b>
-          {money(Math.abs(balance))} {balance < 0 ? "초과" : "남음"}
-        </b>
-      </div>
-      <div className="line between">
-        <small>항공 · 숙박 등 사전 결제</small>
-        {money(summary.pre)}
-      </div>
-      <div className="line between">
-        <small>현지 경비</small>
-        {money(summary.total - summary.pre)}
-      </div>
-    </section>
-  );
-  const preview = (
-    <section className="card pad stack lookCard">
-      <Head go={() => go(6)} action="코디 보기">
-        <Shirt />
-        데일리 코디
-      </Head>
-      <div className="lookbg">
-        <div className="text-center">
-          <Label>DAY {day + 1}</Label>
-          <h3>{dress.name}</h3>
-          <small>{dress.code}</small>
-        </div>
-        {looks()}
-      </div>
-      <button className="soft" onClick={() => edit("daily_outfits", codeRow)}>
-        <PenLine />내 코디 꾸미기
-      </button>
-    </section>
-  );
-  const homePlan = (
-    <section className="card pad stack agenda">
-      <Head go={() => go(1)}>
-        <MapPinned />
-        {until > 0
-          ? "첫날 일정"
-          : until < -3
-            ? "마지막 날 일정"
-            : "오늘의 일정"}
-        <small>{days[day]}</small>
-      </Head>
-      {until <= 0 && until >= -3 && next && (
-        <Label>다음 장소 · {next.name}</Label>
-      )}
-      {timeline(true)}
-    </section>
-  );
-  const editBooking = (r: Row) =>
-    edit("bookings", { ...r, amount: find("expenses", r.id)?.amount });
-  const bookingsBlock = (
-    <section className="card pad stack">
-      <Head go={() => go(5)} action="예약 관리">
-        <Ticket />
-        항공권과 숙소
-      </Head>
-      <div className="trio">
-        {["출국", "귀국", "숙소"].map((name, i) => {
-          const b = find("bookings", "b" + i)!;
-          return (
-            <button key={name} className="tile" onClick={() => editBooking(b)}>
-              {i === 0 ? (
-                <PlaneTakeoff />
-              ) : i === 1 ? (
-                <PlaneLanding />
-              ) : (
-                <Hotel />
-              )}
-              <small>{b.status}</small>
-              <h3>{i === 0 ? "CJJ → TPE" : i === 1 ? "TPE → CJJ" : b.name}</h3>
-              <p>{b.time}</p>
-              <small>
-                {i === 2
-                  ? "디럭스 트윈 · 조식 불포함"
-                  : "에어로케이 · " + (b.flight || "편명 미확인")}
-              </small>
-            </button>
-          );
-        })}
-      </div>
-    </section>
-  );
-  const fast = (
-    <section className="duo">
-      {[needed, left].map((list, i) => (
-        <div className="card pad stack" key={i}>
-          <Head go={() => go(i ? 2 : 5)}>
-            {i ? <Luggage /> : <BookMarked />}
-            {i ? "남은 준비물" : "예약이 필요해요"}
-            <Label>{list.length}</Label>
-          </Head>
-          {list.slice(0, 3).map((r) => (
-            <div className="line" key={r.id}>
-              {i ? (
-                <Tick
-                  done={r.done}
-                  action={() => toggleTask(r)}
-                  label={r.name}
-                />
-              ) : (
-                <Ticket size={18} />
-              )}
-              <button
-                className="line between grow"
-                onClick={() =>
-                  i ? edit("checklist_items", r) : editBooking(r)
-                }
-              >
-                {r.name}
-                <ChevronRight size={16} />
-              </button>
-            </div>
-          ))}
-          {!list.length && <p>모두 완료했어요!</p>}
-        </div>
       ))}
-    </section>
-  );
-  const hero = (
-    <section className="hero">
-      <div className="heroText">
-        <div className="line">
-          <b className="dday">{dDay}</b>
-          <strong className="nights">3박 4일</strong>
-        </div>
-        <h1>
-          우리 둘의 <br className="mobile" />
-          타이베이 여행
-        </h1>
-        <div className="line date">
-          <CalendarDays />
-          2026.12.30 (수) <span>–</span> 2027.01.02 (토)
-        </div>
-        <button onClick={() => edit("settings")}>
-          <Faces names people={people} />
-          {people.length === 1 && (
-            <span className="invite">
-              <Plus size={17} />
-              초대
-            </span>
-          )}
-        </button>
-      </div>
-      <svg className="route" viewBox="0 0 220 90" fill="none" aria-hidden>
-        <path
-          d="M2 70Q44 26 88 59C143 99 148 24 117 38C89 51 140 105 190 22"
-          stroke="white"
-          strokeWidth="2.3"
-          strokeDasharray="6 7"
-          strokeLinecap="round"
-        />
-        <path
-          fill="white"
-          d="M185 12L193 12L204 0Q212 -2 208 7L199 19L205 37L200 42L190 26L180 34L179 42L175 44L169 33L160 28L164 24L172 25L182 18L165 10L170 6Z"
-        />
-      </svg>
-      <div className="heroPair">
-        <Pair />
-        <i>✦</i>
-        <i>✦</i>
-        <i>✦</i>
-      </div>
-    </section>
-  );
-  const metrics = (
-    <section className="metrics">
-      <button className="card metric" onClick={() => go(2)}>
-        <div className="line">
-          <span className="miniIcon">
-            <Luggage />
-          </span>
-          여행 준비
-          <ChevronRight />
-        </div>
-        <div className="line between">
-          <strong>
-            {percent}
-            <em>%</em>
-          </strong>
-          <small>
-            {checks.length - left.length} / {checks.length}개 완료
-          </small>
-        </div>
-        {progress(percent)}
-      </button>
-      <button className="card metric" onClick={() => go(3)}>
-        <div className="line">
-          <span className="miniIcon">
-            <Utensils />
-          </span>
-          먹방 도장깨기
-          <ChevronRight />
-        </div>
-        <div className="line between">
-          <strong>
-            {stamps.size}
-            <em> / {totalFoods}</em>
-          </strong>
-          <div className="prints">
-            {["bao", "noodle", "tea"].map((z) => (
-              <img key={z} alt="" src={"/" + z + ".webp"} />
-            ))}
-          </div>
-        </div>
-        {progress(rate)}
-      </button>
-      <div className="card metric cash">
-        <button className="line" onClick={() => go(4)}>
-          <span className="miniIcon">
-            <Wallet />
-          </span>
-          여행 경비
-          <ChevronRight />
-        </button>
-        <div className="line between">
-          <button onClick={() => go(4)}>
-            <strong>
-              {summary.total.toLocaleString("ko-KR")}
-              <em>원</em>
-            </strong>
-          </button>
-          <button
-            className="quick"
-            onClick={() => addExpense()}
-            aria-label="지출 추가"
-          >
-            <Plus />
-          </button>
-        </div>
-        <small>
-          {balance < 0 ? "예산 초과" : "남은 예산"}{" "}
-          <b>{money(Math.abs(balance))}</b>
-        </small>
-      </div>
-    </section>
-  );
-  const tools = (
-    <div className="line">
-      <button className="icon" aria-label="알림" onClick={() => edit("alerts")}>
-        <Bell />
-        {needed.length > 0 && <i />}
-      </button>
-      <button
-        aria-label="여행 설정"
-        className="icon"
-        onClick={() => edit("settings")}
-      >
-        <Settings />
-      </button>
-      <button
-        className="user"
-        aria-label="내 프로필"
-        onClick={() => edit("settings")}
-      >
-        <Faces people={people.filter((p) => p.id === me)} />
-      </button>
     </div>
   );
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    const get = (k: string) => String(data.get(k) || "").trim();
+    const name = get("name"),
+      user = get("user").toLowerCase(),
+      pass = String(data.get("password")),
+      start = get("start");
+    if (data.has("name") && !name) return E("이름을 입력해주세요.");
+    if (!me) {
+      const u = state.users.find((u) => u.id === user);
+      if (page === "회원가입") {
+        if (!/^[a-z0-9_]{3,24}$/.test(user) || u)
+          return E(
+            "사용 가능한 영문, 숫자, 밑줄 조합의 아이디를 입력하세요. (3~24자)",
+          );
+        if (pass.length < 8 || pass !== data.get("again"))
+          return E("비밀번호는 8자 이상, 두 입력이 같아야 해요.");
+        const salt = uid();
+        save({
+          active: user,
+          users: [
+            ...state.users,
+            { name, id: user, animal, salt, hash: await digest(pass, salt) },
+          ],
+        });
+      } else {
+        if (!u?.salt || u.hash !== (await digest(pass, u.salt)))
+          return E("아이디 또는 비밀번호를 확인해주세요.");
+        save({ active: user });
+      }
+      home();
+      return;
+    }
+    if (form === "여행 만들기" || form === "여행 설정") {
+      const base = form === "여행 설정" ? room : plan;
+      const days =
+        base?.days ||
+        1 + (Date.parse(get("end")) - Date.parse(start)) / 86400000;
+      if (!Number.isInteger(days) || days < 1 || days > 365)
+        return E("여행 기간은 1~365일로 설정해주세요.");
+      const city = get("city"),
+        rate = currency === "KRW" ? 1 : +get("rate");
+      if (!city || !rate || !/^[A-Z]{3}$/.test(currency))
+        return E("여행지와 통화 코드 3자리, 양수 환율을 입력해주세요.");
+      const details = {
+        name,
+        start,
+        days,
+        city,
+        currency,
+        rate,
+        budget: +get("budget"),
+      };
+      if (form === "여행 설정") update(details);
+      else {
+        const t = {
+          ...copyPlan(
+            plan || {
+              ...details,
+              cover: "flight",
+              author: me.name,
+              lists: [[], [], [], []],
+            },
+            start,
+            me.id,
+          ),
+          ...details,
+        };
+        save({ trips: [...state.trips, t] });
+        open(t);
+      }
+    } else if (form === "코드로 참여") {
+      const t = state.trips.find(
+        (t) =>
+          t.code === get("code").toUpperCase() && (t.until || 0) > Date.now(),
+      );
+      if (!t) return E("코드가 만료되었거나 일치하지 않아요.");
+      if (!t.members.includes(me.id)) {
+        if (t.members.length >= 10) return E("이미 10명이 참여하고 있어요.");
+        save({
+          trips: state.trips.map((x) =>
+            x === t ? { ...x, members: [...x.members, me.id] } : x,
+          ),
+        });
+      }
+      open(t);
+    } else if (form === "프로필 수정") {
+      save({
+        users: state.users.map((u) => (u === me ? { ...u, name, animal } : u)),
+      });
+    } else if (form === "템플릿 공유") {
+      save({
+        plans: [
+          { ...publish(room!, me.name), publisher: me.id, name },
+          ...state.plans,
+        ],
+      });
+      home("템플릿");
+    } else {
+      const r = {
+        ...entry,
+        name,
+        note: get("note"),
+        day,
+        time: get("time"),
+        place: get("place"),
+        amount: +get("amount"),
+        rate: room?.rate,
+      };
+      if (tab === 5 && !r.amount) return E("금액을 입력해주세요.");
+      rows(entry ? list.map((x, i) => (i === idx ? r : x)) : [...list, r]);
+    }
+    F("");
+  }
+  const notice = <small>v2.0 알파 · 이 브라우저에만 저장됩니다</small>;
+  if (!me)
+    return (
+      <div className="auth">
+        <h1>✈ Trip Together</h1>
+        <form onSubmit={submit}>
+          <h2>{page === "회원가입" ? page : "로그인"}</h2>
+          {notice}
+          <p>체험용 비밀번호를 사용하세요.</p>
+          {field("아이디", "user")}
+          {field("비밀번호", "password", "", "password")}
+          {page === "회원가입" && (
+            <>
+              {field("비밀번호 확인", "again", "", "password")}
+              {field("닉네임", "name")}
+              {faces}
+            </>
+          )}
+          <p role="alert">{err}</p>
+          <button className="primary">
+            {page === "회원가입" ? page : "로그인"}
+          </button>
+          <button
+            type="button"
+            onClick={() => home(page === "회원가입" ? "로그인" : "회원가입")}
+          >
+            {page === "회원가입" ? "로그인으로 돌아가기" : "회원가입"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              save({ active: "demo0" });
+              home();
+            }}
+          >
+            체험 계정으로 입장
+          </button>
+        </form>
+      </div>
+    );
+  const base = form === "여행 설정" ? room : plan;
+  const cards = (items: Plan[]) => (
+    <div className="grid">
+      {items.map((a, i) => {
+        const t = "start" in a ? (a as Trip) : null;
+        return (
+          <button
+            key={i}
+            className="card"
+            onClick={() => {
+              if (t) open(t);
+              else {
+                preview(a);
+                go("미리보기");
+                T(0);
+                D(0);
+              }
+            }}
+          >
+            <div
+              className="photo"
+              style={{ backgroundImage: "url(" + photo(cover(a)) + ")" }}
+            >
+              <span>
+                {t
+                  ? t.start > today
+                    ? "D-" +
+                      (Date.parse(t.start) - Date.parse(today)) / 86400000
+                    : dateAt(t.start, t.days - 1) < today
+                      ? "여행 완료"
+                      : "여행 중"
+                  : a.days + "일 코스"}
+              </span>
+            </div>
+            <div className="pad">
+              <small>{a.city}</small>
+              <h3>{a.name}</h3>
+              <div className="line">
+                <small>
+                  {t
+                    ? t.start +
+                      " ~ " +
+                      dateAt(t.start, t.days - 1) +
+                      " · " +
+                      t.members.length +
+                      "명"
+                    : a.author + " · 일정 " + a.lists[0].length + "개"}
+                </small>
+                <ChevronRight size={17} />
+              </div>
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
+  function download(a: Plan) {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(
+      new Blob([JSON.stringify({ ...a, publisher: undefined, version: 1 })], {
+        type: "application/json",
+      }),
+    );
+    link.download = "Trip-Together-" + a.name + ".json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  }
+  const nav = ["홈", "템플릿", "MY"];
   return (
     <>
       <header>
-        <div className="wrap">
-          <button onClick={() => go(0)}>
-            <Brand />
+        <div className="line">
+          <button className="logo" onClick={() => home()}>
+            <Plane fill="currentColor" /> Trip Together
           </button>
-          <nav>{navButtons}</nav>
-          {tools}
+          <nav>
+            {nav.map((s, i) => {
+              const Icon = [House, BookOpen, UserRound][i];
+              return (
+                <button
+                  className={page === s ? "active" : ""}
+                  key={s}
+                  onClick={() => home(s)}
+                >
+                  <Icon size={18} />
+                  {s}
+                </button>
+              );
+            })}
+          </nav>
+          <button
+            className="avatar"
+            onClick={() => home("MY")}
+            aria-label="내 프로필"
+          >
+            <Animal type={me.animal} face />
+          </button>
         </div>
       </header>
-      {(t.offline || t.busy) && (
-        <div className="notice">
-          {t.offline ? "오프라인 · 저장된 내용만 볼 수 있어요" : "저장 중…"}
-        </div>
-      )}
-      <main className="wrap" key={tab}>
-        {tab !== 0 && (
-          <div className="line between title">
-            <h1>{titles[tab]}</h1>
-            {tab === 1 ? (
-              <Add onClick={newItem}>일정 추가</Add>
-            ) : tab === 2 ? (
-              <Add onClick={() => addTask()}>준비물 추가</Add>
-            ) : tab === 4 ? (
-              <Add onClick={() => addExpense()}>지출 추가</Add>
-            ) : tab === 5 ? (
-              <Add
-                onClick={() =>
-                  edit("bookings", { id: uid(), status: "예약 필요" })
-                }
-              >
-                예약 추가
-              </Add>
-            ) : tab === 6 ? (
-              <button
-                className="soft"
-                onClick={() => edit("daily_dress_codes", dress)}
-              >
-                <PenLine />
-                테마 수정
-              </button>
-            ) : (
-              <Label>
-                {stamps.size} / {totalFoods} 완료
-              </Label>
+      <main>
+        {page === "홈" && (
+          <>
+            <div className="hero">
+              <div>
+                <small>MY TRIPS</small>
+                <h1>{me.name}님, 어디로 떠날까요?</h1>
+                <div className="actions">
+                  <button className="primary" onClick={() => create()}>
+                    <Plus />
+                    여행 만들기
+                  </button>
+                  <button onClick={() => modal("코드로 참여")}>
+                    <Ticket />
+                    코드로 참여
+                  </button>
+                </div>
+              </div>
+              <div className="mascot">
+                <Animal type={me.animal} travel />
+              </div>
+            </div>
+            <h2>
+              내 여행 <em>{trips.length}</em>
+            </h2>
+            {!trips.length && (
+              <p>새 여행을 만들거나 마음에 드는 템플릿을 복사해 보세요.</p>
             )}
+            {cards([
+              ...trips.filter((t) => dateAt(t.start, t.days - 1) >= today),
+              ...trips
+                .filter((t) => dateAt(t.start, t.days - 1) < today)
+                .reverse(),
+            ])}
+            <div className="line">
+              <h2>여행자들의 템플릿</h2>
+              <button onClick={() => home("템플릿")}>
+                전체 보기 <ChevronRight size={16} />
+              </button>
+            </div>
+            {cards(state.plans.slice(0, 3))}
+          </>
+        )}
+        {page === "템플릿" && (
+          <>
+            <h1>여행 템플릿</h1>
+            <label className="upload">
+              ＋ 템플릿 파일 가져오기
+              <input
+                type="file"
+                accept=".json,application/json"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!file) return;
+                  try {
+                    if (file.size > 500000) throw Error();
+                    const a = {
+                      ...readPlan(await file.text()),
+                      publisher: me.id,
+                    };
+                    save({ plans: [a, ...state.plans] });
+                    preview(a);
+                    go("미리보기");
+                    T(0);
+                    D(0);
+                  } catch {
+                    alert(
+                      "Trip Together 템플릿 JSON 파일을 선택해주세요. (최대 500KB)",
+                    );
+                  }
+                }}
+              />
+            </label>
+            <p>
+              마음에 드는 일정을 복사해서 우리만의 여행을 만들어 보세요. 예시와
+              이 브라우저에서 공유한 여행이 표시됩니다.
+            </p>
+            <input
+              type="search"
+              placeholder="여행지, 제목, 작성자 검색"
+              value={q}
+              onChange={(e) => Q(e.target.value)}
+            />
+            {cards(
+              state.plans.filter((a) =>
+                (a.city + a.name + a.author).includes(q.trim()),
+              ),
+            )}
+          </>
+        )}
+        {page === "MY" && (
+          <div className="panel">
+            <div className="portrait">
+              <Animal type={me.animal} />
+            </div>
+            <h2>{me.name}</h2>
+            <p>
+              @{me.id} · 여행 {trips.length}개
+            </p>
+            <div className="actions">
+              <button
+                onClick={() => {
+                  A(me.animal);
+                  modal("프로필 수정");
+                }}
+              >
+                프로필 수정
+              </button>
+              <button
+                onClick={() => {
+                  save({ active: "" });
+                  home("로그인");
+                }}
+              >
+                로그아웃
+              </button>
+              {me.id === "demo0" && (
+                <button
+                  className="primary"
+                  onClick={() => {
+                    save({ active: "" });
+                    home("회원가입");
+                  }}
+                >
+                  회원가입
+                </button>
+              )}
+            </div>
           </div>
         )}
-        {tab === 0 && (
+        {p && (
           <>
-            {hero}
-            {metrics}
-            <div className="dashboard">
-              {homePlan}
-              {preview}
+            <button onClick={() => home(room ? "홈" : "템플릿")}>
+              <ArrowLeft size={17} />
+              {room ? "내 여행" : "템플릿 목록"}
+            </button>
+            <div
+              className="banner"
+              style={{
+                backgroundImage:
+                  "linear-gradient(90deg,#161324dd,#16132425),url(" +
+                  photo(cover(p)) +
+                  ")",
+              }}
+            >
+              <strong>
+                {p.city} · {p.days}일
+              </strong>
+              <h1>{p.name}</h1>
+              {room
+                ? room.start +
+                  " ~ " +
+                  dateAt(room.start, p.days - 1) +
+                  " · " +
+                  room.members.length +
+                  "명"
+                : p.author + "님의 템플릿"}
             </div>
-            {until > 0 ? bookingsBlock : fast}
-            {until > 0 ? fast : bookingsBlock}
-          </>
-        )}
-        {tab === 1 && (
-          <>
-            {tabs}
-            {quickLook()}
-            <section className="card pad stack">
-              <Head>
-                DAY {day + 1}{" "}
-                <small>{days[day]}요일 · 항공편 외 시간은 제안</small>
-              </Head>
-              {next && (
-                <Label>
-                  다음 장소 · {next.time} {next.name}
-                </Label>
-              )}
-              {timeline()}
-              <Add onClick={newItem}>일정 추가</Add>
-            </section>
-          </>
-        )}
-        {tab === 2 && (
-          <>
-            <section className="card pad stack">
-              <Head>
-                준비 완료율 <b className="ml-auto pink">{percent}%</b>
-              </Head>
-              {progress(percent)}
-              <small>
-                {checks.length - left.length}개 완료 · {left.length}개 남음
-              </small>
-            </section>
-            {chips([
-              "전체",
-              "미완료",
-              "내 준비물",
-              ...Array.from(new Set<string>(checks.map((r) => r.category))),
-            ])}
-            <input
-              placeholder="준비물 찾기"
-              value={search}
-              onChange={(e) => query(e.target.value)}
-            />
-            <section className="card pad rows">
-              {taskList.map((r, i) => {
-                const lock = r.owner && me !== r.owner;
-                return (
-                  <div
-                    key={r.id}
-                    className="line"
-                    {...sortProps(
-                      "checklist_items",
-                      checks,
-                      r.id,
-                      checks.indexOf(r),
-                    )}
-                  >
-                    {lock ? (
-                      <Faces people={people.filter((m) => m.id === r.owner)} />
-                    ) : (
-                      <Tick
-                        label={r.name}
-                        done={r.done}
-                        action={() => toggleTask(r)}
-                      />
-                    )}
+            <div className="actions">
+              {!room ? (
+                <>
+                  <button className="primary" onClick={() => create(p)}>
+                    <Copy />내 여행으로 복사
+                  </button>
+                  <button onClick={() => download(p)}>파일로 저장</button>
+                  {p.publisher === me.id && (
                     <button
-                      className="grow text-left"
-                      disabled={!!lock}
-                      onClick={() => edit("checklist_items", r)}
+                      onClick={() => {
+                        if (
+                          confirm(
+                            "목록에서 이 템플릿을 삭제할까요? 기존 여행은 유지됩니다.",
+                          )
+                        ) {
+                          save({ plans: state.plans.filter((a) => a !== p) });
+                          home("템플릿");
+                        }
+                      }}
                     >
-                      <b className={r.done ? "strike" : ""}>
-                        {r.name} × {r.qty}
-                      </b>
-                      <small>
-                        {r.category} · {r.owner ? "개인" : "공동"} ·{" "}
-                        {who(r.owner || r.assignee)} {r.note}
-                      </small>
+                      목록에서 삭제
                     </button>
-                    {r.done && r.by && (
-                      <Faces people={people.filter((p) => p.id === r.by)} />
-                    )}
-                    {arrows("checklist_items", checks, r.id, checks.indexOf(r))}
-                  </div>
-                );
-              })}
-              {!taskList.length && <p>조건에 맞는 준비물이 없어요.</p>}
-            </section>
-          </>
-        )}
-        {tab === 3 && (
-          <>
-            <section className="card pad stack">
-              <Head>
-                함께 먹은 메뉴{" "}
-                <span className="ml-auto pink">{Math.round(rate)}%</span>
-              </Head>
-              {progress(rate)}
-              <div className="line">
-                {people.map((p) => (
-                  <span key={p.id} className="line">
-                    <Faces people={[p]} />
-                    {p.name}{" "}
-                    {
-                      db.food_logs.filter((r) => r.user === p.id && r.done)
-                        .length
-                    }
-                    개
-                  </span>
-                ))}
-              </div>
-            </section>
-            <div className="line">
-              <input
-                placeholder="메뉴 또는 식당 찾기"
-                value={search}
-                onChange={(e) => query(e.target.value)}
-              />
-              <select
-                className="area"
-                aria-label="지역"
-                value={area}
-                onChange={(e) => chooseArea(e.target.value)}
-              >
-                <option value="">모든 지역</option>
-                {Array.from(
-                  new Set<string>(db.restaurants.map((r) => r.area)),
-                ).map((a) => (
-                  <option key={a}>{a}</option>
-                ))}
-              </select>
+                  )}
+                </>
+              ) : owner ? (
+                <>
+                  <button onClick={() => modal("여행 설정")}>여행 설정</button>
+                  <button onClick={() => modal("템플릿 공유")}>
+                    템플릿 공유
+                  </button>
+                  <button className="primary" onClick={() => T(6)}>
+                    동행 초대
+                  </button>
+                </>
+              ) : null}
             </div>
-            {chips([
-              "전체",
-              "필수 추천",
-              "미완료",
-              "즐겨찾기",
-              "식사",
-              "간식",
-              "디저트",
-              "음료",
-              "기념품",
-            ])}
-            <div className="foods">
-              {foodList.map((f) => {
-                const id = me + "_" + f.id,
-                  star = find("favorites", id);
-                return (
-                  <article className="card" key={f.id}>
-                    <button
-                      className="foodBtn"
-                      onClick={() => edit("foods", f)}
-                    >
-                      <img
-                        loading="lazy"
-                        src={photo(f)}
-                        alt={f.name + " 관련 예시 사진"}
-                      />
-                      <div className="stack">
-                        <div className="line between">
-                          <h3>{f.name}</h3>
-                          {stamps.has(f.id) && (
-                            <CircleCheckBig className="pink" />
-                          )}
-                        </div>
-                        <small>
-                          {f.local} · NT$ {f.price}
-                        </small>
-                        <div className="line">
-                          {f.must && <Label>필수 추천</Label>}
-                          <small>{f.stores[0][0]}</small>
-                          <Faces
-                            people={people.filter(
-                              (p) => find("food_logs", p.id + "_" + f.id)?.done,
-                            )}
-                          />
-                        </div>
-                      </div>
-                    </button>
-                    <button
-                      className="icon fav"
-                      aria-label="즐겨찾기"
-                      aria-pressed={!!star}
-                      onClick={() =>
-                        save("favorites", { id, user: me, food: f.id }, !!star)
-                      }
-                    >
-                      <Heart fill={star ? "#ff6ba8" : "none"} />
-                    </button>
-                  </article>
-                );
-              })}
-            </div>
-            {!foodList.length && <p>선택한 조건에 맞는 메뉴가 없어요.</p>}
-            <small>
-              가격은 TWD 기준 계획용 추정치예요. 매장별 연휴 영업과 재고는 방문
-              전에 확인하세요. 음식 사진은 유사 메뉴 및 지역 예시를 포함해요.
-            </small>
-          </>
-        )}
-        {tab === 4 && (
-          <>
-            <div className="duo">
-              {budgetCard}
-              <section className="card pad stack">
-                <Head>
-                  정산 {find("settlements", "pair") && <Label>송금 완료</Label>}
-                </Head>
-                {summary.pending > 0 && (
-                  <p>결제자 지정 대기 {money(summary.pending)}</p>
-                )}
-                <h3>
-                  {summary.net
-                    ? who(summary.net > 0 ? "b" : "a") +
-                      " → " +
-                      who(summary.net > 0 ? "a" : "b") +
-                      " " +
-                      money(Math.abs(summary.net))
-                    : "서로 보낼 금액이 없어요"}
-                </h3>
-                {["a", "b"].map((id, i) => (
-                  <div key={id} className="line between">
-                    <Faces names people={people.filter((p) => p.id === id)} />
-                    <div>
-                      결제 {money(summary.paid[i])}
-                      <small>최종 부담 {money(summary.burden[i])}</small>
-                    </div>
-                  </div>
-                ))}
+            <div className="tabs">
+              {sections.slice(0, room ? 7 : 4).map((s, i) => (
                 <button
-                  className="soft"
-                  disabled={!!summary.pending || people.length < 2}
-                  onClick={() =>
-                    save(
-                      "settlements",
-                      { id: "pair", by: me, net: summary.net },
-                      !!find("settlements", "pair"),
-                    )
-                  }
+                  key={s}
+                  className={tab === i ? "on" : ""}
+                  onClick={() => T(i)}
                 >
-                  {find("settlements", "pair") ? "정산 완료 취소" : "정산 완료"}
+                  {s}
                 </button>
-                <small>공동경비만 정산 · 지출 변경 시 완료 표시 초기화</small>
-              </section>
+              ))}
             </div>
-            <div className="duo">
-              {["카테고리별", "날짜별"].map((name, i) => {
-                const group = (r: Row) =>
-                  i ? r.time?.slice(0, 10) || "날짜 미입력" : r.category;
-                return (
-                  <section key={name} className="card pad stack">
-                    <Head>{name} 지출</Head>
-                    {Array.from(new Set<string>(expenses.map(group)))
-                      .sort()
-                      .map((k) => {
-                        const sum = totals(
-                          expenses.filter((r) => group(r) === k),
-                        ).total;
-                        return (
-                          <div key={k}>
-                            <div className="line between">
-                              <b>{k}</b>
-                              {money(sum)}
-                            </div>
-                            {progress((sum / summary.total) * 100)}
-                          </div>
-                        );
-                      })}
-                  </section>
-                );
-              })}
-            </div>
-            <section className="card pad stack">
-              <Head>
-                지출 내역 <small>{expenses.length}건</small>
-              </Head>
-              {chips(["전체", "공동", "개인", "결제자 미정", ...category])}
-              <div className="rows">
-                {expenses
-                  .filter(
-                    (r) =>
-                      filter === "전체" ||
-                      filter === r.category ||
-                      (filter === "개인" && r.personal) ||
-                      (filter === "공동" && !r.personal) ||
-                      (filter === "결제자 미정" && !r.payer),
-                  )
-                  .map((r) => (
-                    <button
-                      key={r.id}
-                      className="line"
-                      onClick={() => edit("expenses", r)}
-                    >
-                      {r.payer ? (
-                        <Faces
-                          people={people.filter((m) => m.id === r.payer)}
-                        />
-                      ) : (
-                        <span className="miniIcon">
-                          <ReceiptText />
-                        </span>
-                      )}
-                      <div className="grow text-left">
-                        <b>{r.name}</b>
-                        <small>
-                          {r.time?.replace("T", " ") || "사전 예약"} ·{" "}
-                          {r.personal ? "개인" : "공동"} · {who(r.payer)}
-                        </small>
-                      </div>
-                      <div className="text-right">
-                        <b>{money(won(r))}</b>
-                        <small>
-                          {r.currency === "TWD"
-                            ? "NT$ " + r.amount + " × " + r.rate
-                            : r.category}
-                        </small>
-                      </div>
-                      <ChevronRight />
-                    </button>
-                  ))}
-              </div>
-              <div className="line">
-                {["CSV", "JSON"].map((format, i) => (
+            {(tab === 0 || tab === 3) && (
+              <div className="days">
+                {Array.from({ length: p.days }, (_, i) => (
                   <button
-                    key={format}
-                    className="soft grow"
-                    onClick={() =>
-                      download(
-                        "Taiwan." + format.toLowerCase(),
-                        exportData(expenses, !i),
-                      )
-                    }
+                    className={day === i ? "on" : ""}
+                    key={i}
+                    onClick={() => D(i)}
                   >
-                    <Download />
-                    {format} 저장
+                    Day {i + 1}
+                    {room && " · " + dateAt(room.start, i).slice(5)}
                   </button>
                 ))}
               </div>
-            </section>
-          </>
-        )}
-        {tab === 5 && (
-          <>
-            <section className="card pad stack">
-              <Head>
-                예약 현황 <small>{needed.length}건 남음</small>
-              </Head>
-              {chips(["전체", "예약 필요", "확정"])}
-              <div className="rows">
-                {[...db.bookings]
-                  .sort((a, b) =>
-                    a.id.localeCompare(b.id, "en", { numeric: true }),
-                  )
-                  .filter(
-                    (r) =>
-                      filter === "전체" ||
-                      (filter === "확정" ? confirmed(r) : !confirmed(r)),
-                  )
-                  .map((r) => (
-                    <button
-                      className="line"
-                      key={r.id}
-                      onClick={() => editBooking(r)}
-                    >
-                      <span className="miniIcon">
-                        {r.id === "b2" ? (
-                          <Hotel />
-                        ) : r.id === "b1" || r.id === "b0" ? (
-                          <Plane />
-                        ) : (
-                          <Ticket />
-                        )}
-                      </span>
-                      <div className="grow text-left">
-                        <b>{r.name}</b>
-                        <small>
-                          {r.time} {r.assignee && " · " + who(r.assignee)}{" "}
-                          {find("expenses", r.id) &&
-                            money(won(find("expenses", r.id)!))}
-                        </small>
-                      </div>
-                      <Label>{r.status}</Label>
-                      <ChevronRight />
-                    </button>
-                  ))}
+            )}
+            {room && tab === 5 && (
+              <div className="panel">
+                <small>총 지출 / 예산</small>
+                <h2>
+                  {won(total)} / {won(room.budget)}
+                </h2>
+                1 {room.currency} = {room.rate}원
               </div>
-            </section>
-            <section className="card pad stack">
-              <Head>한국어 예스폭지 투어 비교</Head>
-              <p>
-                2027.01.01 잔여석과 요금 미확인 · 예스지와 예스진지는 폭포 포함
-                여부를 확인하세요.
-              </p>
-              {tours.map(([name, s, href]) => (
-                <Link key={name} href={href}>
-                  <b>{name}</b>
-                  {s}
-                  <ArrowUpRight />
-                </Link>
-              ))}
-              <Link href={sources[1][1]}>
-                연말 교통 통제 및 행사 공지
-                <ExternalLink />
-              </Link>
-            </section>
-          </>
-        )}
-        {tab === 6 && (
-          <>
-            {tabs}
-            <div className="duo">
-              <section className="card pad stack">
-                <Head>
-                  {dress.name} <small>{dress.code}</small>
-                </Head>
-                <div className="lookbg">{looks()}</div>
-                <div className="line">
-                  <b>공통 컬러</b>
-                  {matches.length ? (
-                    <>
-                      <Label>매칭 성공</Label>
-                      {matches.map((c) => (
-                        <i className="dot" key={c} style={{ background: c }} />
-                      ))}
-                    </>
-                  ) : (
-                    <small>자유롭게 골라보세요</small>
-                  )}
-                </div>
-                <button
-                  className="primary"
-                  onClick={() => edit("daily_outfits", codeRow)}
-                >
-                  <Shirt />내 코디 꾸미기
-                </button>
-              </section>
-              <section className="card pad stack">
-                <Head>{pairDone ? "둘 다 코디 확정!" : "우리의 옷장"}</Head>
-                {people.map((p) => (
-                  <div className="stack" key={p.id}>
-                    <div className="line between">
-                      <Faces people={[p]} names />
-                      <Label>{outfit(p.id).done ? "확정" : "계획 중"}</Label>
-                    </div>
-                    <div className="chips wrapChips">
-                      {outfit(p.id).items.map((v: any, i: number) =>
-                        !v.type && [2, 4, 5].includes(i) ? null : (
-                          <span key={i} className="line">
-                            <i
-                              style={{ background: v.color }}
-                              className="dot"
-                            />
-                            {styles[i][v.type]}
-                          </span>
-                        ),
+            )}
+            {room && tab === 6 ? (
+              <div className="panel">
+                {room.members.map((m, i) => {
+                  const u = state.users.find((u) => u.id === m)!;
+                  return (
+                    <div className="line" key={m}>
+                      <div className="avatar">
+                        <Animal type={u.animal} face />
+                      </div>
+                      {u.name} {i === 0 ? "· 방장" : ""}
+                      {owner && i > 0 ? (
+                        <button
+                          onClick={() => {
+                            if (confirm("동행자를 내보낼까요?"))
+                              update({
+                                members: room.members.filter((x) => x !== m),
+                              });
+                          }}
+                        >
+                          내보내기
+                        </button>
+                      ) : (
+                        <span />
                       )}
                     </div>
-                    <p>{outfit(p.id).note}</p>
-                    <FileLink path={outfit(p.id).file} />
-                  </div>
-                ))}
-                <small>추천 조합 · {codes[day]}</small>
-                <button className="soft" onClick={() => go(1)}>
-                  DAY {day + 1} 일정 보기
-                  <ArrowRight />
+                  );
+                })}
+                {owner && (
+                  <>
+                    <p>
+                      같은 브라우저의 다른 계정에서 사용할 수 있어요. 코드는
+                      24시간 유효합니다.
+                    </p>
+                    {room.code && (room.until || 0) > Date.now() && (
+                      <button
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(room.code!);
+                            alert("복사했어요.");
+                          } catch {
+                            alert(room.code);
+                          }
+                        }}
+                      >
+                        <Copy />
+                        <b>{room.code}</b>
+                      </button>
+                    )}
+                    <button
+                      className="primary"
+                      onClick={() =>
+                        update({
+                          code: Array.from(
+                            crypto.getRandomValues(new Uint8Array(6)),
+                            (n) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[n % 32],
+                          ).join(""),
+                          until: Date.now() + 86400000,
+                        })
+                      }
+                    >
+                      {room.code ? "코드 재발급" : "초대 코드 생성"}
+                    </button>
+                  </>
+                )}
+                <button
+                  className="danger"
+                  onClick={() => {
+                    if (
+                      confirm(
+                        owner
+                          ? "모두의 여행방을 삭제할까요?"
+                          : "여행방에서 나갈까요?",
+                      )
+                    ) {
+                      if (owner)
+                        save({ trips: state.trips.filter((t) => t !== room) });
+                      else
+                        update({
+                          members: room.members.filter((m) => m !== me.id),
+                        });
+                      home();
+                    }
+                  }}
+                >
+                  {owner ? "여행방 삭제" : "여행방 나가기"}
                 </button>
-              </section>
-            </div>
+              </div>
+            ) : (
+              <>
+                <div className="line">
+                  <h2>{sections[tab]}</h2>
+                  {room && (
+                    <button
+                      onClick={() => {
+                        I(-1);
+                        modal(sections[tab] + " 추가");
+                      }}
+                    >
+                      <Plus size={17} />
+                      추가
+                    </button>
+                  )}
+                </div>
+                {!list.some((r) => ![0, 3].includes(tab) || r.day === day) && (
+                  <p>등록된 항목이 없어요.</p>
+                )}
+                {list
+                  .map((r, i) => ({ r, i }))
+                  .filter(({ r }) => ![0, 3].includes(tab) || r.day === day)
+                  .sort((a, b) =>
+                    (a.r.time || "").localeCompare(b.r.time || ""),
+                  )
+                  .map(({ r, i }) => (
+                    <div key={i} className="row">
+                      {room && tab !== 5 && (
+                        <input
+                          aria-label="완료"
+                          type="checkbox"
+                          checked={!!r.done}
+                          onChange={() =>
+                            rows(
+                              list.map((x) =>
+                                x === r ? { ...x, done: !r.done } : x,
+                              ),
+                            )
+                          }
+                        />
+                      )}
+                      {r.img && <img alt="" src={photo(r.img)} />}
+                      <div className="body">
+                        {r.time && <em>{r.time}</em>}
+                        <h3
+                          style={{
+                            textDecoration: r.done ? "line-through" : "",
+                          }}
+                        >
+                          {r.name}
+                        </h3>
+                        {r.note && <small>{r.note}</small>}
+                        {tab === 5 && (
+                          <p>
+                            {r.amount} {room?.currency} ·{" "}
+                            {won(r.amount! * r.rate!)}
+                          </p>
+                        )}
+                        {tab < 2 && (
+                          <a
+                            href={
+                              "https://www.google.com/maps/search/?api=1&query=" +
+                              encodeURIComponent(
+                                r.place || p.city + " " + r.name,
+                              )
+                            }
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <MapPin size={14} />
+                            지도
+                          </a>
+                        )}
+                      </div>
+                      {room && (
+                        <button
+                          aria-label="수정"
+                          onClick={() => {
+                            I(i);
+                            modal(sections[tab] + " 수정");
+                          }}
+                        >
+                          <PenLine size={16} />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+              </>
+            )}
           </>
         )}
         <footer>
-          Taiwan Together <span>·</span>
-          <button onClick={() => edit("credits")}>
-            사진 및 여행 정보 출처
-          </button>
-          <span>·</span>
-          <button onClick={() => edit("settings")}>
-            {client ? "여행방 설정" : "체험 모드"}
-          </button>
+          {notice} · <a href="/photos.html">사진 출처</a>
         </footer>
       </main>
-      {modal && (
-        <Dialog
-          key={modal}
-          title={
-            (
-              {
-                settings: "우리 여행방",
-                alerts: "여행 알림",
-                itinerary_items: "일정 상세",
-                checklist_items: "준비물 관리",
-                expenses: "지출 기록",
-                trip_settings: "예산과 환율",
-                bookings: "비공개 예약 정보",
-                foods: x.name,
-                food_logs: x.name + " 기록",
-                daily_dress_codes: "우리의 드레스코드",
-                daily_outfits: "내 코디 꾸미기",
-                credits: "사진 및 여행 정보",
-              } as Record<string, string>
-            )[modal]
-          }
-          close={() => open("")}
-        >
-          {modal === "settings" ? (
-            <>
-              <div className="line between">
-                <Faces people={people} names />
-                <Label>{people.length} / 2명</Label>
-              </div>
-              {!client ? (
-                <>
+      {form && (
+        <div className="shade">
+          <form role="dialog" aria-label={form} onSubmit={submit}>
+            <div className="line">
+              <h2>{form}</h2>
+              <button type="button" onClick={() => F("")}>
+                닫기
+              </button>
+            </div>
+            {form === "여행 만들기" || form === "여행 설정" ? (
+              <>
+                {base && (
                   <p>
-                    체험 모드 · 이 브라우저에만 저장돼요. 예시 이름과 진행 상황,
-                    예산 및 환율이 포함돼요.
+                    {base.days}일 코스 ·{" "}
+                    {room
+                      ? "시작일을 바꾸면 모든 일정이 이동합니다."
+                      : "일정, 맛집, 준비물, 코디만 복사합니다."}
                   </p>
-                  <button
-                    className="soft"
-                    onClick={() => {
-                      t.setMe(me === "a" ? "b" : "a");
-                      open("");
-                    }}
-                  >
-                    체험 사용자 전환 · {who(me === "a" ? "b" : "a")}
-                  </button>
-                </>
-              ) : (
-                people.length === 1 &&
-                me === "a" && (
-                  <>
-                    <button
-                      className="primary"
-                      onClick={async () => {
-                        const { data, error } = await client!.rpc(
-                          "issue_invite",
-                          { t: t.room },
-                        );
-                        if (!data || error)
-                          return t.fail(
-                            error || "초대 횟수 제한 또는 인원 마감",
-                          );
-                        invite(data);
-                      }}
-                    >
-                      <Send />
-                      {token ? "초대 코드 재발급" : "메이트 초대하기"}
-                    </button>
-                    {token && (
-                      <>
-                        <p>일회용 · 24시간 유효 · 재발급 시 이전 코드 만료</p>
-                        <input
-                          readOnly
-                          value={token}
-                          onFocus={(e) => e.target.select()}
-                        />
-                        <button
-                          className="soft"
-                          onClick={async () => {
-                            const url = location.origin + "/#invite=" + token;
-                            try {
-                              if (navigator.share)
-                                await navigator.share({
-                                  title: "Taiwan Together",
-                                  url,
-                                });
-                              else {
-                                await navigator.clipboard.writeText(url);
-                                tell("링크를 복사했어요");
-                              }
-                            } catch {
-                              tell("공유를 취소했어요");
-                            }
-                          }}
-                        >
-                          <Copy />
-                          초대 링크 공유
-                        </button>
-                      </>
-                    )}
-                  </>
-                )
-              )}
-              <button
-                className="tile"
-                onClick={() => edit("trip_settings", settings)}
-              >
-                예산 · 환율 설정 <ChevronRight />
-              </button>
-              <button className="tile" onClick={() => go(5)}>
-                예약 관리 <ChevronRight />
-              </button>
-              <button className="tile" onClick={() => go(6)}>
-                데일리 코디 <ChevronRight />
-              </button>
-              <button
-                className="soft"
-                onClick={() => {
-                  open("");
-                  set({ id: "" });
-                  attach(undefined);
-                  invite("");
-                  t.logout();
-                }}
-              >
-                {client ? "로그아웃" : "시작 화면"}
-              </button>
-            </>
-          ) : modal === "alerts" ? (
-            <>
-              <Head>예약 필요 · {needed.length}건</Head>
-              {needed.map((r) => (
-                <button
-                  className="line between"
-                  key={r.id}
-                  onClick={() => editBooking(r)}
-                >
-                  {r.name}
-                  <ChevronRight />
-                </button>
-              ))}
-              <button className="soft" onClick={() => go(2)}>
-                미완료 준비물 {left.length}개 확인
-              </button>
-            </>
-          ) : modal === "credits" ? (
-            <>
-              <p>
-                타이베이 실사와 유사 메뉴·지역 예시 사진을 사용했어요. Unsplash
-                사진은 해당 사이트의 라이선스, Wikimedia Commons 사진은 작가별
-                CC 라이선스를 따라요. 앱에 맞춰 크기와 형식을 바꿨어요. 캐릭터와
-                의상은 직접 만든 SVG예요.
-              </p>
-              <Link href="/photos.html">사진별 작가와 원본</Link>
-              <Link href="https://unsplash.com/license">
-                Unsplash 이용 조건
-              </Link>
-              {sources.map(([title, href]) => (
-                <Link key={title} href={href}>
-                  {title}
-                  <ExternalLink />
-                </Link>
-              ))}
-            </>
-          ) : modal === "foods" ? (
-            <>
-              <img
-                className="cover"
-                src={photo(x)}
-                alt={x.name + " 관련 예시 사진"}
-              />
-              <div className="line between">
-                <h3>{x.local}</h3>
-                <Label>NT$ {x.price}</Label>
-              </div>
-              <p>{x.desc}</p>
-              <small>
-                가격은 TWD 기준 1회 예상 예산이에요. 방문일 특별영업과 실제
-                판매가는 미확인이에요.
-              </small>
-              {[0, 1, 3, 4, 5, 9, 19, 20, 21, 24].includes(+x.id.slice(1)) && (
-                <a
-                  href={
-                    sources[
-                      (
-                        {
-                          0: 5,
-                          1: 4,
-                          3: 10,
-                          4: 7,
-                          5: 7,
-                          9: 8,
-                          19: 3,
-                          20: 3,
-                          21: 3,
-                          24: 6,
-                        } as Record<number, number>
-                      )[+x.id.slice(1)]
-                    ][1]
-                  }
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  관광청 · 매장 자료 보기
-                </a>
-              )}
-              {x.stores.map(([area, name]: string[]) => (
-                <div key={name} className="stack">
-                  <b>
-                    {area} · {name}
-                  </b>
-                  <small>추천 메뉴 · {x.local} / 방문일 영업 미확인</small>
-                  <MapLinks place={area + " " + name} />
-                </div>
-              ))}
-              {people.map((m) => {
-                const record = find("food_logs", m.id + "_" + x.id);
-                return (
-                  <div key={m.id}>
-                    <div className="line between">
-                      <Faces people={[m]} names />
-                      {record?.done ? "먹었어요!" : "아직이에요"}{" "}
-                      {record?.rating && "★ " + record.rating}
-                    </div>
-                    <p>{record?.note}</p>
-                    <FileLink path={record?.file} />
-                  </div>
-                );
-              })}
-              <button
-                className="primary"
-                onClick={() =>
-                  edit("food_logs", {
-                    id: me + "_" + x.id,
-                    food: x.id,
-                    user: me,
-                    name: x.name,
-                    done: true,
-                    ...log,
-                  })
-                }
-              >
-                내 먹방 기록하기
-              </button>
-              <button
-                className="soft"
-                onClick={() => addExpense({ name: x.name, related: x.id })}
-              >
-                <Plus />
-                가계부에 추가
-              </button>
-            </>
-          ) : (
-            <form
-              className="stack"
-              onSubmit={(e) => {
-                e.preventDefault();
-                submit();
-              }}
-            >
-              {rev !== t.rev && (
-                <p role="alert">
-                  다른 내용이 저장됐어요. 창을 닫고 최신 내용에서 다시 시작해
-                  주세요.
-                </p>
-              )}
-              {[
-                "itinerary_items",
-                "checklist_items",
-                "expenses",
-                "bookings",
-                "daily_dress_codes",
-              ].includes(modal) &&
-                field(
-                  "name",
-                  modal === "daily_dress_codes" ? "코디 테마" : "이름",
-                  "text",
-                  undefined,
-                  true,
                 )}
-              {modal === "itinerary_items" && (
-                <>
-                  <div className="duo fixedGrid">
-                    {field("time", "시간", "time", undefined, true)}
+                {field("여행 이름", "name", base?.name)}
+                {field("여행지 · 국가와 도시", "city", base?.city)}
+                {field("시작일", "start", room?.start || today, "date")}
+                {!base && field("종료일", "end", today, "date")}
+                {field("총 예산 (원)", "budget", room?.budget || 0, "number")}
+                <label>
+                  현지 통화 (3자리 코드)
+                  <input
+                    list="codes"
+                    value={currency}
+                    maxLength={3}
+                    required
+                    disabled={!!room?.lists[5].length}
+                    onChange={(e) => C(e.target.value.toUpperCase())}
+                  />
+                </label>
+                <datalist id="codes">
+                  {Object.keys(rates).map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </datalist>
+                {currency !== "KRW" && (
+                  <div key={currency}>
                     {field(
-                      "duration",
-                      "체류 시간 (분)",
+                      "1 " + currency + "당 원화 · 예시 환율을 확인하세요",
+                      "rate",
+                      room?.currency === currency
+                        ? room.rate
+                        : rates[currency] || 1,
                       "number",
-                      undefined,
-                      true,
-                      0,
-                      1440,
                     )}
                   </div>
-                  {field("place", "지도 검색어 · 주소")}
-                  <MapLinks place={x.place || x.name || "Taipei"} />
-                  {field("desc", "방문 내용", "textarea")}
-                  {field("move", "이동 방법")}
-                  {field("food", "추천 먹거리")}
-                  {field(
-                    "cost",
-                    "예상 비용 (TWD)",
+                )}
+              </>
+            ) : form === "프로필 수정" ? (
+              <>
+                {field("닉네임", "name", me.name)}
+                {faces}
+              </>
+            ) : form === "코드로 참여" ? (
+              field("초대 코드 6자리", "code")
+            ) : form === "템플릿 공유" ? (
+              <>
+                <p>
+                  이 브라우저의 모든 계정에 닉네임과 여행지, 일정, 맛집, 준비물,
+                  코디가 공개됩니다. 메모에 개인정보가 없는지 확인하세요. 예약과
+                  가계부, 완료 표시는 제외됩니다.
+                </p>
+                {field("템플릿 제목", "name", room?.name)}
+              </>
+            ) : (
+              <>
+                {field("이름", "name", entry?.name)}
+                {tab === 0 && field("시간", "time", entry?.time, "time", false)}
+                {tab < 2 &&
+                  field("지도 검색어", "place", entry?.place, "text", false)}
+                {tab === 5 &&
+                  field(
+                    "금액 (" + room?.currency + ")",
+                    "amount",
+                    entry?.amount,
                     "number",
-                    undefined,
-                    false,
-                    0,
                   )}
-                  <img className="cover" alt="" src={photo(x)} />
-                  {field("img", "대표 사진", "text", [
-                    ["taoyuan", "타오위안 공항"],
-                    ["hero", "타이베이"],
-                    ["city", "101"],
-                    ["square", "자유광장"],
-                    ["street", "거리"],
-                    ["flight", "비행기"],
-                    ["airport", "공항"],
-                    ["hotel", "호텔"],
-                    ["market", "야시장"],
-                    ["train", "MRT"],
-                    ["bao", "샤오롱바오"],
-                    ["noodle", "우육면"],
-                    ["jiufen", "지우펀"],
-                    ["night", "야경"],
-                  ])}
-                  {flag("reserved", "예약 완료")}
+                <label>
+                  메모
+                  <textarea name="note" defaultValue={entry?.note} />
+                </label>
+                {entry && (
                   <button
                     type="button"
-                    className="soft"
-                    onClick={() =>
-                      addExpense({
-                        name: x.name,
-                        related: x.id,
-                        amount: x.cost || undefined,
-                      })
-                    }
-                  >
-                    관련 지출 추가
-                  </button>
-                </>
-              )}
-              {modal === "checklist_items" && (
-                <>
-                  <datalist id="cats">
-                    {Array.from(
-                      new Set<string>(checks.map((r) => r.category)),
-                    ).map((a) => (
-                      <option key={a}>{a}</option>
-                    ))}
-                  </datalist>
-                  <label>
-                    카테고리
-                    <input
-                      required
-                      list="cats"
-                      value={x.category}
-                      onChange={(e) => set({ ...x, category: e.target.value })}
-                    />
-                  </label>
-                  {field("qty", "수량", "number", undefined, true, 1, 9999)}
-                  {field("owner", "공유 범위", "text", [
-                    ["", "공동 준비물"],
-                    [me, "나만 체크"],
-                  ])}
-                  {!x.owner && field("assignee", "담당자", "text", owners)}
-                </>
-              )}
-              {modal === "trip_settings" && (
-                <>
-                  {field("budget", "총예산 (원)", "number", undefined, true, 0)}
-                  {field(
-                    "rate",
-                    "1 TWD당 원화 · 수동 입력",
-                    "number",
-                    undefined,
-                    true,
-                    0.001,
-                    10000,
-                  )}
-                  <small>
-                    예산과 환율은 예시로 시작해요. 새 환율은 이후 입력하는
-                    지출에 적용돼요.
-                  </small>
-                </>
-              )}
-              {modal === "expenses" && (
-                <>
-                  {field("time", "결제 일시 (대만 기준)", "datetime-local")}
-                  <div className="duo fixedGrid">
-                    {field("amount", "금액", "number", undefined, true, 0.01)}
-                    {field("currency", "통화", "text", ["KRW", "TWD"])}
-                  </div>
-                  {x.currency === "TWD" &&
-                    field(
-                      "rate",
-                      "1 TWD당 원화",
-                      "number",
-                      undefined,
-                      true,
-                      0.001,
-                      10000,
-                    )}
-                  <div className="line between">
-                    <Label>원화 환산</Label>
-                    <h3>{money(won(x) || 0)}</h3>
-                  </div>
-                  {field("category", "카테고리", "text", category)}
-                  {field("method", "결제 수단", "text", [
-                    "",
-                    "카드",
-                    "현금",
-                    "이지카드",
-                    "계좌이체",
-                    "기타",
-                  ])}
-                  {field("payer", "결제자", "text", owners)}
-                  <Faces
-                    people={people.filter((m) => m.id === x.payer)}
-                    names
-                  />
-                  {flag("pre", "사전 지출")}
-                  {flag("personal", "개인경비 · 정산 제외")}
-                  {!x.personal && (
-                    <>
-                      <div className="duo fixedGrid">
-                        {field("mode", "부담 기준", "text", ["%", "원"])}
-                        {field(
-                          "share",
-                          who("a") + " 부담 (" + x.mode + ")",
-                          "number",
-                          undefined,
-                          true,
-                          0,
-                          x.mode === "원" ? won(x) || 0 : 100,
-                        )}
-                      </div>
-                      <small>
-                        {who("a")} {money(shareA(x) || 0)} · {who("b")}{" "}
-                        {money(won(x) - shareA(x) || 0)}
-                      </small>
-                    </>
-                  )}
-                  {field("related", "관련 일정 또는 맛집", "text", [
-                    ["", "연결 안 함"],
-                    ...[...db.itinerary_items, ...db.foods].map((r) => [
-                      r.id,
-                      r.name,
-                    ]),
-                  ])}
-                  {filePick}
-                </>
-              )}
-              {modal === "bookings" && (
-                <>
-                  {field("status", "예약 상태", "text", [
-                    "예약 필요",
-                    "진행 중",
-                    "예약 완료",
-                    "발권 완료",
-                    "이용 완료",
-                    "불필요",
-                    "취소",
-                  ])}
-                  {field("booked", "예약일", "date")}
-                  {field("time", "이용 시간")}
-                  {field("assignee", "담당자", "text", owners)}
-                  {!client && (
-                    <small>
-                      체험 모드에서는 예약번호와 항공편명을 새로고침 후 복원할
-                      수 없어요.
-                    </small>
-                  )}
-                  {field("number", "비공개 예약번호")}
-                  {field("flight", "항공편명 · 미입력 시 미확인")}
-                  {field("link", "예약 링크", "url")}
-                  <Link href={x.link}>
-                    예약 페이지 열기
-                    <ExternalLink />
-                  </Link>
-                  {field(
-                    "amount",
-                    "가계부 연결 금액 (" + (expense?.currency || "KRW") + ")",
-                    "number",
-                    undefined,
-                    false,
-                    0,
-                  )}
-                  {expense && (
-                    <button
-                      type="button"
-                      className="soft"
-                      onClick={() => edit("expenses", expense)}
-                    >
-                      결제자 · 부담 비율 지정
-                    </button>
-                  )}
-                  {filePick}
-                </>
-              )}
-              {modal === "food_logs" && (
-                <>
-                  {flag("done", "먹었어요")}
-                  {field("rating", "나의 평가", "text", [
-                    ["", "평가 전"],
-                    "5",
-                    "4",
-                    "3",
-                    "2",
-                    "1",
-                  ])}
-                  {filePick}
-                </>
-              )}
-              {modal === "daily_dress_codes" &&
-                field("code", "공통 드레스코드", "text", undefined, true)}
-              {modal === "daily_outfits" && (
-                <>
-                  <div className="stickyLook">{looks()}</div>
-                  <div className="chips wrapChips">
-                    {parts.map((s, i) => (
-                      <button
-                        type="button"
-                        className={part === i ? "active" : ""}
-                        key={s}
-                        onClick={() => select(i)}
-                      >
-                        {s}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="chips wrapChips">
-                    {styles[part].map((s, i) => (
-                      <button
-                        type="button"
-                        key={s}
-                        className={x.items[part].type === i ? "active" : ""}
-                        onClick={() =>
-                          set({
-                            ...x,
-                            items: x.items.map((v: any, j: number) =>
-                              j === part ? { ...v, type: i } : v,
-                            ),
-                            done: false,
-                          })
-                        }
-                      >
-                        {s}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="colors">
-                    {palette.map((c) => (
-                      <button
-                        type="button"
-                        key={c}
-                        aria-label={c}
-                        className={c === x.items[part].color ? "selected" : ""}
-                        style={{ background: c }}
-                        onClick={() =>
-                          set({
-                            ...x,
-                            items: x.items.map((v: any, j: number) =>
-                              j === part ? { ...v, color: c } : v,
-                            ),
-                            done: false,
-                          })
-                        }
-                      />
-                    ))}
-                  </div>
-                  <div className="line">
-                    <input
-                      type="color"
-                      aria-label="직접 색상 선택"
-                      value={x.items[part].color}
-                      onChange={(e) =>
-                        set({
-                          ...x,
-                          items: x.items.map((v: any, j: number) =>
-                            j === part ? { ...v, color: e.target.value } : v,
-                          ),
-                          done: false,
-                        })
+                    className="danger"
+                    onClick={() => {
+                      if (confirm("이 항목을 삭제할까요?")) {
+                        rows(list.filter((x) => x !== entry));
+                        F("");
                       }
-                    />
-                    <input
-                      key={x.items[part].color + part}
-                      aria-label="HEX"
-                      required
-                      pattern="#[0-9a-fA-F]{6}"
-                      defaultValue={x.items[part].color}
-                      onChange={(e) => {
-                        if (e.target.validity.valid)
-                          set({
-                            ...x,
-                            items: x.items.map((v: any, j: number) =>
-                              j === part ? { ...v, color: e.target.value } : v,
-                            ),
-                            done: false,
-                          });
-                      }}
-                    />
-                  </div>
-                  {flag("done", "내 코디 확정")}
-                  {flag("pack", "이 코디를 내 준비물에 추가")}
-                  {filePick}
-                </>
-              )}
-              {!["trip_settings", "daily_dress_codes"].includes(modal) &&
-                field("note", "메모", "textarea")}
-              <div className="line stickySave">
-                {find(modal, x.id) &&
-                  !["trip_settings", "daily_dress_codes"].includes(modal) &&
-                  !(
-                    ["bookings", "expenses"].includes(modal) &&
-                    ["b0", "b1", "b2"].includes(x.id)
-                  ) && (
-                    <button
-                      aria-label="삭제"
-                      type="button"
-                      className="soft"
-                      onClick={() => submit(true)}
-                    >
-                      <Trash2 />
-                    </button>
-                  )}
-                <button
-                  className="primary grow"
-                  disabled={t.busy || t.offline || uploading || t.rev !== rev}
-                >
-                  {uploading ? "저장 중…" : "저장하기"}
-                </button>
-              </div>
-            </form>
-          )}
-          {pop}
-        </Dialog>
+                    }}
+                  >
+                    <Trash2 size={15} />
+                    삭제
+                  </button>
+                )}
+              </>
+            )}
+            <p role="alert">{err}</p>
+            <button className="primary">
+              {form === "여행 만들기"
+                ? plan
+                  ? "복사해서 시작"
+                  : "여행 만들기"
+                : form === "코드로 참여"
+                  ? "참여하기"
+                  : form === "템플릿 공유"
+                    ? "공유하기"
+                    : "저장"}
+            </button>
+          </form>
+        </div>
       )}
-      {!modal && pop}
-      <nav className="bottom">{navButtons}</nav>
     </>
   );
 }
