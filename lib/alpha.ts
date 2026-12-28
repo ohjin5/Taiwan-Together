@@ -9,6 +9,10 @@ export const sections = [
   "동행자",
 ];
 export type Entry = {
+  payer?: string;
+  split?: string[];
+  shares?: number[];
+  currency?: string;
   original?: string;
   sid?: string;
   gid?: string;
@@ -55,6 +59,7 @@ export type Profile = {
   hash?: string;
 };
 export type State = {
+  group?: import("./ledger").Group;
   users: Profile[];
   trips: Trip[];
   plans: Plan[];

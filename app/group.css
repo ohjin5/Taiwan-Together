@@ -1,0 +1,82 @@
+.bell26 {
+  position: relative;
+  margin-left: auto;
+  padding: 9px;
+}
+.bell26 b {
+  position: absolute;
+  right: -3px;
+  top: -3px;
+  border-radius: 20px;
+  background: #c51b61;
+  color: white;
+  font-size: 11px;
+  padding: 3px 6px;
+}
+.group26.shade,
+.group26 .shade {
+  z-index: 2200;
+}
+.group26 .panel .line {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.group26 .line > div {
+  flex: 1;
+  min-width: 125px;
+}
+.group26 .line button:not(.primary),
+.group26 details button {
+  background: #fff1f6;
+}
+.group26 progress {
+  width: 100%;
+  accent-color: #cf246c;
+}
+.group26 input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #cf246c;
+}
+.group26 form button {
+  margin-top: 14px;
+}
+.group26 button:disabled {
+  opacity: 0.45;
+}
+.group26 .tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pay26,
+.inbox26 > button {
+  display: block;
+  width: 100%;
+  padding: 15px;
+  margin: 10px 0;
+  background: #f9f5f7;
+  border-radius: 16px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.pay26 strong {
+  color: #ac1753;
+}
+.pay26 button {
+  padding: 7px 10px;
+}
+.inbox26.panel {
+  width: min(100%, 460px);
+  max-height: 82dvh;
+  overflow: auto;
+}
+.inbox26 .fresh {
+  background: #ffe7f1;
+  color: #a81652;
+}
+.group26 summary {
+  cursor: pointer;
+  padding: 10px 0;
+}

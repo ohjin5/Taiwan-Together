@@ -10,12 +10,16 @@ export const client =
     : null;
 export const empty: State = { users: [], plans: [], trips: [], active: "" };
 export async function rpc(op: string, arg: object = {}) {
-  const { data, error } = await client!.rpc("tt_beta_api", { op, arg });
+  const { data, error } = await client!.rpc(
+    op.startsWith("group:") ? "tt_group" : "tt_beta_api",
+    { op: op.replace(/^group:/, ""), arg },
+  );
   if (error) throw new Error(error.message);
   return data;
 }
 export async function load(): Promise<State> {
   const data = (await rpc("load")) as State;
+  data.group = await rpc("group:list");
   data.plans.push(...initial("2026-12-30").plans);
   return data;
 }

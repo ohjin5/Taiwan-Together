@@ -1,4 +1,7 @@
 "use client";
+import { Preferences, stopPush, Dock, Quick } from "./mobile";
+import { Ledger, Inbox } from "./ledger";
+import { krw } from "../lib/ledger";
 import { Scrapbook } from "./scrapbook";
 import { Wardrobe } from "./wardrobe";
 import { Dashboard, Planner } from "./planner";
@@ -198,7 +201,16 @@ export default function Page() {
   const room = trips.find((t) => t.id === id);
   const p = page === "미리보기" ? plan : room;
   const owner = room?.members[0] === state.active;
+  function move27(n: number) {
+    CV(n === 9);
+    themeMode(false);
+    if (n === 9) D(-1);
+    else if (day < 0 && n !== 0) D(0);
+    T(n === 9 ? 0 : n);
+    window.scrollTo(0, 0);
+  }
   function open(t: Trip) {
+    window.scrollTo(0, 0);
     select(t.id);
     themeMode(false);
     go("여행");
@@ -208,6 +220,7 @@ export default function Page() {
     F("");
   }
   function home(dest = "홈") {
+    window.scrollTo(0, 0);
     go(dest);
     F("");
     select("");
@@ -241,9 +254,7 @@ export default function Page() {
   const today = localDay();
   const list = p?.lists[tab] || [];
   const entry = list[idx];
-  const total =
-    room?.lists[5].reduce((s, r) => s + (r.amount || 0) * (r.rate || 1), 0) ||
-    0;
+  const total = room?.lists[5].reduce((s, r) => s + krw(r), 0) || 0;
   function field(
     label: string,
     name: string,
@@ -411,7 +422,7 @@ export default function Page() {
     }
     F("");
   }
-  const notice = <small>v2.5 · {offline ? "동기화 지연" : "Supabase"}</small>;
+  const notice = <small>v2.7 · {offline ? "동기화 지연" : "Supabase"}</small>;
   if (!me)
     return (
       <div className="auth">
@@ -525,7 +536,7 @@ export default function Page() {
   const nav = ["홈", "템플릿", "MY"];
   return (
     <>
-      <header>
+      <header className={room ? "inTrip27" : ""}>
         <div className="line">
           <button className="logo" onClick={() => home()}>
             <Plane fill="currentColor" /> Trip Together
@@ -545,6 +556,16 @@ export default function Page() {
               );
             })}
           </nav>
+          <Inbox
+            state={state}
+            run={run}
+            jump={(t, n) => {
+              open(t);
+              T(n === 9 ? 0 : n);
+              CV(n === 9);
+              if (n === 9 || n === 0) D(-1);
+            }}
+          />
           <button
             className="avatar"
             onClick={() => home("MY")}
@@ -559,12 +580,13 @@ export default function Page() {
           변경 사항 저장 중…
         </div>
       )}
-      <main>
+      {room && <Dock key={room.id} tab={tab} move={move27} />}
+      <main className={room ? (tab === 7 ? "room27" : "room27 compact27") : ""}>
         {page === "홈" && (
           <>
             <div className="hero">
               <div>
-                <small>MY TRIPS</small>
+                <small>TRIP TOGETHER　/　나의 여행</small>
                 <h1>{me.name}님, 어디로 떠날까요?</h1>
                 <div className="actions">
                   <button className="primary" onClick={() => create()}>
@@ -657,6 +679,7 @@ export default function Page() {
               <Animal type={me.animal} />
             </div>
             <h2>{me.name}</h2>
+            <Preferences />
             <p>
               {me.name} · 여행 {trips.length}개
             </p>
@@ -671,8 +694,9 @@ export default function Page() {
               </button>
               <button
                 onClick={() => {
-                  void client!.auth
-                    .signOut({ scope: "local" })
+                  void stopPush()
+                    .catch(() => {})
+                    .then(() => client!.auth.signOut({ scope: "local" }))
                     .then(({ error }) => {
                       if (error) alert(error.message);
                     });
@@ -751,6 +775,19 @@ export default function Page() {
             {p.tags?.length ? (
               <p>{p.tags.map((t) => "#" + t).join("　")}</p>
             ) : null}
+            {room && tab === 7 && <Quick move={move27} />}
+            {room && tab !== 7 && (
+              <div className="context27">
+                <small>{p.name}</small>
+                <h2>
+                  {tab === 8
+                    ? "스크랩북"
+                    : tab === 3
+                      ? "코디 · 짐싸기"
+                      : sections[tab]}
+                </h2>
+              </div>
+            )}
             <div className="tabs">
               {room && (
                 <button className={tab === 7 ? "on" : ""} onClick={() => T(7)}>
@@ -810,16 +847,15 @@ export default function Page() {
                 ))}
               </div>
             )}
-            {room && tab === 5 && (
-              <div className="panel">
-                <small>총 지출 / 예산</small>
-                <h2>
-                  {won(total)} / {won(room.budget)}
-                </h2>
-                1 {room.currency} = {room.rate}원
-              </div>
-            )}
-            {room && tab === 3 && !themeOnly ? (
+            {room && tab === 5 ? (
+              <Ledger
+                key={room.id}
+                room={room}
+                state={state}
+                run={run}
+                save={rows}
+              />
+            ) : room && tab === 3 && !themeOnly ? (
               <Wardrobe
                 key={room.id}
                 room={room}
@@ -861,7 +897,16 @@ export default function Page() {
               />
             ) : tab === 0 ? (
               <Planner
-                key={id}
+                key={id + String(candidateView)}
+                votes={state.group?.votes.filter((v) => v.rid === id) || []}
+                me={me.id}
+                vote={(sid, on) =>
+                  run(on ? "group:vote" : "group:unvote", {
+                    room: id,
+                    rev: room?.rev,
+                    sid,
+                  })
+                }
                 plan={p}
                 room={room}
                 day={day}

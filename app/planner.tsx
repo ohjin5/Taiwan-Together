@@ -108,6 +108,9 @@ export function Planner({
   room,
   day,
   initialCandidates,
+  votes,
+  me,
+  vote,
   setDay,
   save,
 }: {
@@ -115,6 +118,9 @@ export function Planner({
   room?: Trip;
   day: number;
   initialCandidates: boolean;
+  votes: { sid: string; voter: string }[];
+  me: string;
+  vote: (id: string, on: boolean) => void;
   setDay: (i: number) => void;
   save: (rows: Entry[]) => Promise<boolean>;
 }) {
@@ -284,6 +290,22 @@ export function Planner({
           )}
           {room && r.scope && (
             <>
+              {r.sid ? (
+                (() => {
+                  const group = votes.filter((v) => v.sid === r.sid),
+                    mine = group.some((v) => v.voter === me);
+                  return (
+                    <button
+                      className={mine ? "on" : ""}
+                      onClick={() => vote(r.sid!, !mine)}
+                    >
+                      {mine ? "투표 취소" : "투표"} · {group.length}표
+                    </button>
+                  );
+                })()
+              ) : (
+                <small>수정 후 저장하면 투표할 수 있어요.</small>
+              )}
               <button
                 onClick={() =>
                   start(
@@ -435,6 +457,10 @@ export function Planner({
       </div>
       {only ? (
         <>
+          <small>
+            가고 싶은 후보마다 한 표씩 선택하세요. 이름이나 주소를 바꾸면 투표가
+            초기화돼요.
+          </small>
           {!alts.length && <p>가고 싶은 장소를 저장해 보세요.</p>}
           {alts.map((r, i) => card(r, i, []))}
         </>

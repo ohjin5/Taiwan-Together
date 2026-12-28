@@ -1,101 +1,88 @@
-const version = "together-v2";
-const shell = [
-  "/",
-  "/manifest.webmanifest",
-  "/icon192.png",
-  "/icon512.png",
-  "/font.woff2",
-  "/hero.webp",
-  "/sky.webp",
-];
+const cacheName = "tt-static-2.7.0";
 self.addEventListener("install", (e) =>
   e.waitUntil(
     (async () => {
-      const cache = await caches.open(version);
-      const home = await fetch("/", { cache: "reload" });
-      if (!home.ok || home.redirected) throw Error("shell unavailable");
-      const html = await home.clone().text();
-      if (
-        html.includes("/_next/static/chunks/webpack.js") ||
-        html.includes("react-refresh")
-      )
-        return;
-      const paths = [
-        ...new Set(
-          Array.from(
-            html.matchAll(
-              /(?:src|href)="(\/_next\/static\/[^"]+\.(?:js|css)(?:\?[^"]*)?)"/g,
-            ),
-            (m) => m[1].replaceAll("&amp;", "&"),
-          ),
-        ),
-      ];
-      await cache.addAll([...shell.slice(1), ...paths]);
-      await cache.put("/", home);
-      await self.skipWaiting();
+      const c = await caches.open(cacheName);
+      await c.addAll([
+        "/offline.html",
+        "/icon192.png",
+        "/icon512.png",
+        "/font.woff2",
+      ]);
+      if (!self.registration.active) await self.skipWaiting();
     })(),
   ),
 );
+self.addEventListener("message", (e) => {
+  if (e.data === "update") e.waitUntil(self.skipWaiting());
+});
 self.addEventListener("activate", (e) =>
   e.waitUntil(
     (async () => {
-      for (const id of await caches.keys())
-        if (id.startsWith("together-") && id !== version)
-          await caches.delete(id);
+      for (const k of await caches.keys())
+        if (
+          (k.startsWith("tt-static-") || k === "together-v2") &&
+          k !== cacheName
+        )
+          await caches.delete(k);
       await self.clients.claim();
     })(),
   ),
 );
 self.addEventListener("fetch", (e) => {
-  const req = e.request,
-    u = new URL(req.url);
+  const r = e.request,
+    u = new URL(r.url);
   if (
-    req.method !== "GET" ||
-    u.origin !== location.origin ||
-    req.headers.has("authorization") ||
-    req.headers.has("RSC")
+    r.method !== "GET" ||
+    u.origin !== self.location.origin ||
+    u.pathname.startsWith("/api/")
   )
     return;
-  if (req.mode === "navigate" && u.pathname === "/" && !u.search) {
-    e.respondWith(
-      (async () => {
-        const cache = await caches.open(version);
-        try {
-          const res = await fetch(req);
-          if (res.ok && !res.redirected && !res.headers.has("set-cookie")) {
-            const copy = res.clone();
-            const body = await copy.text();
-            if (!body.includes("react-refresh")) {
-              const paths = Array.from(
-                body.matchAll(
-                  /(?:src|href)="(\/_next\/static\/[^"]+\.(?:js|css)(?:\?[^"]*)?)"/g,
-                ),
-                (m) => m[1].replaceAll("&amp;", "&"),
-              );
-              for(const path of new Set(paths))if(!(await cache.match(path)))await cache.add(path);
-              await cache.put("/", res.clone());
-            }
-          }
-          return res;
-        } catch {
-          return (await cache.match("/")) || Response.error();
-        }
-      })(),
-    );
-  } else if (
-    u.pathname.startsWith("/_next/static/") ||
-    /^\/[a-z0-9]+\.(webp|woff2|png)$/.test(u.pathname) ||
-    u.pathname === "/manifest.webmanifest"
-  ) {
-    e.respondWith(
-      (async () => {
-        const cache = await caches.open(version);
-        const hit = await cache.match(req);
-        if (hit) return hit;
-        const res = await fetch(req);
-        if (res.ok && !res.redirected) await cache.put(req, res.clone());
-        return res;
-      })(),
-    );
+  if (r.mode === "navigate") {
+    e.respondWith(fetch(r).catch(() => caches.match("/offline.html")));
+    return;
   }
+  if (
+    !u.pathname.startsWith("/_next/static/") &&
+    !/^\/[a-z0-9]+\.(webp|woff2|png)$/.test(u.pathname)
+  )
+    return;
+  e.respondWith(
+    (async () => {
+      const c = await caches.open(cacheName);
+      const hit = await c.match(r);
+      if (hit) return hit;
+      const res = await fetch(r);
+      if (res.ok && !res.redirected && res.status === 200)
+        await c.put(r, res.clone()).catch(() => {});
+      return res;
+    })(),
+  );
+});
+self.addEventListener("push", (e) =>
+  e.waitUntil(
+    self.registration.showNotification("Trip Together", {
+      body: "여행방에 새 소식이 있어요. 알림함에서 확인하세요.",
+      icon: "/icon192.png",
+      tag: "tt-inbox",
+    }),
+  ),
+);
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({
+        type: "window",
+        includeUncontrolled: true,
+      });
+      for (const w of windows)
+        if (new URL(w.url).pathname === "/") {
+          await w.focus();
+          w.postMessage("inbox");
+          return;
+        }
+      await self.clients.openWindow("/?open=inbox");
+    })(),
+  );
 });
