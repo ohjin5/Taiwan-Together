@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { localPoints, km } from "../lib/travel";
 import type * as Leaf from "leaflet";
 import type { Entry } from "../lib/alpha";
 import { categories, shades } from "../lib/route";
@@ -184,6 +185,36 @@ export function RouteMap({
     [mode, A] = useState(false),
     [ready, R] = useState(0),
     [tileError, B] = useState(false);
+  const [located, found] = useState<number[]>([]),
+    [far, outside] = useState(0),
+    [chosen, highlight] = useState(-1);
+  const positions = useRef(new Map<number, Point>());
+  const frame = useRef<(full: boolean) => void>(() => {});
+  const touched = useRef(false);
+  function fly(id: number) {
+    const pos = positions.current.get(id);
+    if (!pos) return;
+    touched.current = true;
+    highlight(id);
+    markers.current.forEach((m, i) => {
+      m.getElement()?.classList.toggle("picked", id === i);
+      m.setZIndexOffset(id === i ? 900 : 50);
+    });
+    map.current?.setView(pos, Math.max(15, map.current.getZoom()));
+  }
+  useEffect(() => {
+    if (!large) return;
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") L(false);
+    };
+    document.addEventListener("keydown", esc);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", esc);
+      document.body.style.overflow = prev;
+    };
+  }, [large]);
   const callbacks = useRef({ onPick, onPlace, mode });
   callbacks.current = { onPick, onPlace, mode };
   const signature = JSON.stringify(
@@ -209,6 +240,15 @@ export function RouteMap({
           .map(host.current, { worldCopyJump: true })
           .setView([25.04, 121.53], 11);
         map.current = view;
+        view.on("dragstart", () => {
+          touched.current = true;
+        });
+        view.getContainer().addEventListener("wheel", () => {
+          touched.current = true;
+        });
+        view.getContainer().addEventListener("pointerdown", () => {
+          touched.current = true;
+        });
         l.tileLayer(
           "https://maps.geoapify.com/v1/tile/osm-bright/{z}/{x}/{y}.png?apiKey=" +
             encodeURIComponent(key),
@@ -224,6 +264,7 @@ export function RouteMap({
           .addTo(view);
         view.on("click", (e) => {
           if (callbacks.current.mode) {
+            L(false);
             callbacks.current.onPlace?.(
               e.latlng.lat.toFixed(6) + "," + e.latlng.wrap().lng.toFixed(6),
             );
@@ -251,17 +292,69 @@ export function RouteMap({
       const l = await import("leaflet");
       if (ctl.signal.aborted) return;
       layer = l.layerGroup().addTo(v);
-      const bounds = l.latLngBounds([]);
+      found([]);
+      highlight(-1);
+      outside(0);
+      touched.current = false;
+      function fit(full: boolean) {
+        const pts = Array.from(positions.current.values());
+        if (!pts.length) return;
+        const main = localPoints(pts);
+        outside(pts.length - main.length);
+        v.fitBounds(l.latLngBounds(full ? pts : main), {
+          padding: [38, 46],
+          maxZoom: 15,
+          animate: false,
+        });
+      }
+      frame.current = (full) => {
+        touched.current = true;
+        fit(full);
+      };
+      function spread() {
+        const groups = new Map<string, number[]>();
+        positions.current.forEach((pos, id) => {
+          const px = v.project(pos);
+          const k = Math.round(px.x / 34) + "/" + Math.round(px.y / 34);
+          groups.set(k, [...(groups.get(k) || []), id]);
+        });
+        for (const ids of groups.values())
+          ids.forEach((id, i) => {
+            const px = v.project(positions.current.get(id)!);
+            const angle = (i * 2 * Math.PI) / ids.length;
+            const radius = ids.length === 1 ? 0 : Math.max(19, ids.length * 6);
+            markers.current
+              .get(id)
+              ?.setLatLng(
+                v.unproject(
+                  px.add(
+                    l.point(Math.cos(angle) * radius, Math.sin(angle) * radius),
+                  ),
+                ),
+              );
+          });
+      }
+      v.on("zoomend", spread);
+      ctl.signal.addEventListener("abort", () => v.off("zoomend", spread));
       let prev: { day: number; point: Point } | undefined,
         miss = 0;
       M("위치 확인 중…");
-      for (const { r, id, label } of pins) {
+      const ordered = pins
+        .slice()
+        .sort(
+          (a, b) => Number(!!coords(b.r.place)) - Number(!!coords(a.r.place)),
+        );
+      for (const { r, id, label } of ordered) {
         if (ctl.signal.aborted) return;
         const query = r.place || city + " " + r.name;
         let point = coords(query) || cache.current.get(query);
         if (!point) {
           try {
-            const [hit] = await search(query, ctl.signal);
+            const timer = AbortSignal.timeout(5500);
+            const [hit] = await search(
+              query,
+              AbortSignal.any([timer, ctl.signal]),
+            );
             if (hit) {
               point = [hit.lat, hit.lon];
               cache.current.set(query, point);
@@ -270,6 +363,12 @@ export function RouteMap({
           await new Promise((resolve) => setTimeout(resolve, 260));
         }
         if (ctl.signal.aborted) return;
+        M(
+          "위치 확인 " +
+            (positions.current.size + miss + 1) +
+            " / " +
+            pins.length,
+        );
         if (!point) {
           miss++;
           if (!r.scope) prev = undefined;
@@ -298,22 +397,48 @@ export function RouteMap({
             zIndexOffset: r.scope ? 0 : 100,
           })
           .addTo(layer)
-          .on("click", () => callbacks.current.onPick(id));
+          .on("click", () => {
+            L(false);
+            callbacks.current.onPick(id);
+          });
+        const text = document.createElement("span");
+        text.textContent = r.name;
+        marker.bindTooltip(text, { direction: "top", offset: [0, -15] });
         markers.current.set(id, marker);
-        bounds.extend(point);
-        if (!r.scope) {
-          if (prev?.day === r.day)
-            l.polyline([prev.point, point], {
-              color: "#6f4166",
-              weight: 3,
-              dashArray: "3 8",
-              interactive: false,
-            }).addTo(layer);
-          prev = { day: r.day, point };
-        }
+        positions.current.set(id, point);
+        found([...positions.current.keys()]);
+        if (
+          !touched.current &&
+          (positions.current.size === 1 || positions.current.size === 4)
+        )
+          fit(false);
       }
-      if (bounds.isValid())
-        v.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
+      for (const { r, id } of pins) {
+        if (r.scope) continue;
+        const point = positions.current.get(id);
+        if (!point) {
+          prev = undefined;
+          continue;
+        }
+        if (prev?.day === r.day && km(prev.point, point) < 80) {
+          const path = [prev.point, point];
+          l.polyline(path, {
+            color: "white",
+            weight: 6,
+            opacity: 0.95,
+            interactive: false,
+          }).addTo(layer);
+          l.polyline(path, {
+            color: shades[r.day % 8],
+            weight: 3.5,
+            dashArray: "6 7",
+            interactive: false,
+          }).addTo(layer);
+        }
+        prev = { day: r.day, point };
+      }
+      if (!touched.current) fit(false);
+      spread();
       M(
         (miss ? miss + "곳 위치 미확인 · " : "") +
           "점선은 방문 순서입니다. 검색 위치는 실제 장소와 다를 수 있어요.",
@@ -324,13 +449,12 @@ export function RouteMap({
       ctl.abort();
       layer?.remove();
       markers.current.clear();
+      positions.current.clear();
+      frame.current = () => {};
     };
   }, [open, ready, signature, city, byDay]);
   useEffect(() => {
-    markers.current.forEach((m, i) => {
-      m.getElement()?.classList.toggle("picked", i === focus);
-      if (i === focus) map.current?.panTo(m.getLatLng());
-    });
+    if (focus >= 0) fly(focus);
   }, [focus]);
   if (!key)
     return (
@@ -340,17 +464,43 @@ export function RouteMap({
       </p>
     );
   return (
-    <div className="mapBox">
+    <div className={"mapBox" + (large ? " mapWide" : "")}>
       {open && (
-        <div
-          ref={host}
-          className="leafCanvas"
-          style={{ height: large ? "65dvh" : 320 }}
-        />
+        <div className="tools mapToolbar">
+          <button onClick={() => frame.current(false)}>주요 지역</button>
+          <button onClick={() => frame.current(true)}>전체 경로</button>
+          <button onClick={() => L(!large)}>
+            {large ? "전체화면 닫기" : "전체화면"}
+          </button>
+        </div>
+      )}
+      {open && <div ref={host} className="leafCanvas" />}
+      {open && (
+        <>
+          <div className="pinList">
+            {pins.map(({ r, id, label }) => (
+              <button
+                key={id}
+                className={chosen === id ? "on" : ""}
+                disabled={!located.includes(id)}
+                onClick={() => fly(id)}
+              >
+                <b>{r.scope ? "☆" : label}</b>
+                {r.name}
+              </button>
+            ))}
+          </div>
+          <small>
+            {located.length}/{pins.length}곳 표시 가능{" "}
+            {far > 0 &&
+              " · 주요 지역 밖 " + far + "곳은 전체 경로에서 확인하세요."}
+          </small>
+        </>
       )}
       <div className="actions">
         <button
           onClick={() => {
+            L(false);
             S(!open);
             B(false);
             A(false);
@@ -360,7 +510,6 @@ export function RouteMap({
         </button>
         {open && (
           <>
-            <button onClick={() => L(!large)}>{large ? "작게" : "크게"}</button>
             <button
               onClick={() =>
                 navigator.geolocation?.getCurrentPosition(

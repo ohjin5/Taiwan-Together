@@ -355,3 +355,84 @@ summary {
 .scraps .days {
   padding-top: 4px;
 }
+.planner .mapBox {
+  resize: none;
+  max-height: none;
+  overflow: visible;
+  padding: 12px;
+}
+.planner .mapToolbar {
+  margin-bottom: 10px;
+}
+.mapToolbar button:last-child {
+  margin-left: auto;
+  background: #302431;
+  color: white;
+}
+.planner .leafCanvas {
+  height: clamp(410px, 59dvh, 670px);
+}
+.planner .leafCanvas .leaflet-tile-pane {
+  filter: saturate(0.7) contrast(0.97);
+}
+.planner .leafCanvas .leaflet-control-attribution a {
+  font-size: 10px;
+}
+.planner .mapWide {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  height: 100dvh;
+  margin: 0;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: max(10px, env(safe-area-inset-top)) 12px
+    max(12px, env(safe-area-inset-bottom));
+  overflow: auto;
+}
+.mapWide .leafCanvas {
+  flex: 1;
+  min-height: 210px;
+}
+.pinList {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  flex-shrink: 0;
+  padding: 4px 0 10px;
+}
+.pinList button {
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-size: 13px;
+  padding: 7px 11px;
+  border: 1px solid #f2dfe6;
+}
+.pinList b {
+  background: #47384a;
+  color: white;
+  border-radius: 30px;
+  min-width: 23px;
+  line-height: 23px;
+}
+.mapBox .actions {
+  margin: 8px 0;
+}
+@media (max-width: 600px) {
+  .planner .mapBox {
+    padding: 7px;
+  }
+  .planner .leafCanvas {
+    height: 54dvh;
+    min-height: 325px;
+  }
+  .planner .mapToolbar button {
+    font-size: 12px;
+    padding: 9px;
+  }
+  .planner .mapWide .leafCanvas {
+    min-height: 175px;
+  }
+}

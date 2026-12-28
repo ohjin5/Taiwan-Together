@@ -9,6 +9,7 @@ import {
   Check,
   RotateCcw,
 } from "lucide-react";
+import { Weather, Packing } from "./tripPrep";
 import { Animal } from "./animals";
 import { styles, palette } from "../lib/model";
 import { dateAt, Profile, Trip } from "../lib/alpha";
@@ -167,6 +168,7 @@ export function Wardrobe({
     M("");
     call();
   }
+  const [packing, showPack] = useState(false);
   const part = draft?.items[piece];
   return (
     <section className="ward">
@@ -176,22 +178,53 @@ export function Wardrobe({
           <Shirt size={17} />내 드레스룸
         </button>
       </div>
-      <div className="days">
-        <button className={all ? "on" : ""} onClick={() => A(true)}>
-          전체 코디
+      <div className="tools">
+        <button
+          className={!packing ? "on" : ""}
+          onClick={() => showPack(false)}
+        >
+          날씨와 코디
         </button>
-        {days.map((d) => (
-          <button
-            key={d}
-            className={!all && day === d ? "on" : ""}
-            onClick={() => {
-              choose(d);
-              A(false);
-            }}
-          >
-            {title(d)}
+        <button className={packing ? "on" : ""} onClick={() => showPack(true)}>
+          자동 짐싸기
+        </button>
+      </div>
+      {packing && data && (
+        <Packing
+          room={room}
+          looks={data.outfits.filter((o) => o.wearer === me.id)}
+          options={options}
+          parts={parts}
+        />
+      )}
+      <div hidden={packing}>
+        <div className="days">
+          <button className={all ? "on" : ""} onClick={() => A(true)}>
+            전체 코디
           </button>
-        ))}
+          {days.map((d) => (
+            <button
+              key={d}
+              className={!all && day === d ? "on" : ""}
+              onClick={() => {
+                choose(d);
+                A(false);
+              }}
+            >
+              {title(d)}
+            </button>
+          ))}
+        </div>
+        {!all && data && !packing && (
+          <Weather
+            room={room}
+            day={day}
+            options={options}
+            animal={me.animal}
+            base={find(day, me.id)?.items || basics()}
+            apply={(items) => start(day, items)}
+          />
+        )}
       </div>
       {!draft && msg && (
         <p role="alert">
@@ -208,6 +241,7 @@ export function Wardrobe({
       )}
       {!data && !msg && <p>동행자의 코디를 불러오는 중…</p>}
       {data &&
+        !packing &&
         (all ? days.slice(0, limit) : [day]).map((d) => {
           const themes = room.lists[3].filter((r) => r.day === d);
           return (
@@ -264,7 +298,7 @@ export function Wardrobe({
             </section>
           );
         })}
-      {all && room.days > limit && (
+      {!packing && all && room.days > limit && (
         <button onClick={() => L(limit + 7)}>다음 날짜 보기</button>
       )}
       {details && (

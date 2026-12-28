@@ -411,7 +411,7 @@ export default function Page() {
     }
     F("");
   }
-  const notice = <small>v2.4 · {offline ? "동기화 지연" : "Supabase"}</small>;
+  const notice = <small>v2.5 · {offline ? "동기화 지연" : "Supabase"}</small>;
   if (!me)
     return (
       <div className="auth">
@@ -771,7 +771,7 @@ export default function Page() {
                     T(3);
                   }}
                 >
-                  코디
+                  코디 · 짐싸기
                 </button>
               )}
               {sections.slice(0, room ? 7 : 4).map((s, i) =>

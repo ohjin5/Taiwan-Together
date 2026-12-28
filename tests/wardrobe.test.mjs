@@ -13,6 +13,7 @@ test("outfits are date-specific, shared only with members, owner-only writes, pr
       "004_itinerary",
       "005_room_indexes",
       "007_wardrobe",
+      "008_packing",
     ])
       await db.exec(
         readFileSync("supabase/migrations/" + name + ".sql", "utf8"),
@@ -64,10 +65,25 @@ test("outfits are date-specific, shared only with members, owner-only writes, pr
         items: [...items.slice(1), { type: 9, color: "#111111" }],
       }),
     );
+    const packing = async (op, arg = {}) =>
+      (
+        await db.query("select public.tt_packing($1,$2,$3) v", [
+          rid,
+          op,
+          JSON.stringify(arg),
+        ])
+      ).rows[0].v;
+    await packing("set", { key: "coat", quantity: 2, packed: 2 });
+    assert.equal((await packing("list")).coat.packed, 2);
     await call("keep", { items, label: "private" });
     await login(1);
     await assert.rejects(call("list"));
+    await assert.rejects(packing("list"));
     await api("join", { code });
+    assert.deepEqual(await packing("list"), {});
+    await assert.rejects(
+      packing("set", { wearer: one.wearer, key: "coat", packed: 1 }),
+    );
     const group = await call("list");
     assert.equal(group.closet.length, 0);
     assert.equal(group.outfits[0].memo, "LOOK");
