@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { dateAt, type Plan, type Trip } from "../lib/alpha";
 import { shades, stops } from "../lib/route";
+import { KakaoShare, CalendarPush } from "./kakao";
 import { shareText, ics } from "../lib/calendar";
 import { duration } from "../lib/smart";
 import { Share2, CalendarDays } from "lucide-react";
@@ -173,6 +174,8 @@ export function CalendarShare({ room, day }: { room: Trip; day: number }) {
             </div>
             {picked.length > 0 && (
               <>
+                <KakaoShare room={room} text={text} />
+                <CalendarPush room={room} rows={picked} />
                 <textarea readOnly value={text} aria-label="공유 미리보기" />
                 <div className="tools">
                   <button onClick={() => share(true)}>문구 복사</button>

@@ -1,3 +1,4 @@
+import { TicketSave } from "./ticket";
 import { useState, useEffect, useRef } from "react";
 import { client } from "../lib/beta";
 import { dateAt, type Trip } from "../lib/alpha";
@@ -339,6 +340,7 @@ export function Documents({ room, me }: { room?: Trip; me: string }) {
             ) : (
               <img alt={view.doc.title} src={view.url} />
             )}
+            <TicketSave url={view.url} title={view.doc.title} />{" "}
             <a
               download={view.doc.title + "." + view.doc.path.split(".").pop()}
               href={view.url}

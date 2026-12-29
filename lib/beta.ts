@@ -5,7 +5,11 @@ const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 export const client =
   url && key
     ? createClient(url, key, {
-        auth: { storageKey: "tt-beta-session", detectSessionInUrl: false },
+        auth: {
+          storageKey: "tt-beta-session",
+          flowType: "pkce",
+          detectSessionInUrl: true,
+        },
       })
     : null;
 export const empty: State = { users: [], plans: [], trips: [], active: "" };
@@ -63,7 +67,12 @@ export async function init() {
   } catch (e) {
     if (!(e instanceof Error) || e.message !== "profile required") throw e;
     const { name, animal } = session.user.user_metadata;
-    await rpc("profile", { name: name || "여행자", animal: animal ?? 0 });
+    await rpc("profile", {
+      name: String(
+        name || session.user.user_metadata.full_name || "여행자",
+      ).slice(0, 50),
+      animal: animal ?? 0,
+    });
     return load();
   }
 }
