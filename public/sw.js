@@ -1,10 +1,12 @@
-const cacheName = "tt-static-2.7.0";
+const cacheName = "tt-static-3.1.0";
 self.addEventListener("install", (e) =>
   e.waitUntil(
     (async () => {
       const c = await caches.open(cacheName);
       await c.addAll([
         "/offline.html",
+        "/tickets.html",
+        "/tickets.js",
         "/icon192.png",
         "/icon512.png",
         "/font.woff2",
@@ -38,6 +40,14 @@ self.addEventListener("fetch", (e) => {
     u.pathname.startsWith("/api/")
   )
     return;
+  if (["/tickets.html", "/tickets.js"].includes(u.pathname)) {
+    e.respondWith(
+      caches
+        .open(cacheName)
+        .then(async (c) => (await c.match(u.pathname)) || fetch(r)),
+    );
+    return;
+  }
   if (r.mode === "navigate") {
     e.respondWith(fetch(r).catch(() => caches.match("/offline.html")));
     return;
