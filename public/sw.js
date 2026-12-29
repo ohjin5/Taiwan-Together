@@ -1,4 +1,4 @@
-const cacheName = "tt-static-3.1.0";
+const cacheName = "tt-static-3.1.1";
 self.addEventListener("install", (e) =>
   e.waitUntil(
     (async () => {
