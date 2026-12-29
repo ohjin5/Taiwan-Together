@@ -261,7 +261,7 @@ const destinations = [
   [8, "스크랩북", Bookmark],
   [6, "동행자", Users],
   [1, "맛집", Utensils],
-  [4, "예약", TicketCheck],
+  [4, "예약·문서", TicketCheck],
   [2, "준비물", ClipboardList],
   [9, "후보 투표", Star],
 ] as const;

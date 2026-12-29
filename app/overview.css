@@ -1,0 +1,245 @@
+.trip30 {
+  width: 100%;
+  background: #342a4b;
+  color: white;
+  justify-content: flex-start;
+  padding: 17px;
+  gap: 14px;
+  margin: 12px 0 16px;
+  text-align: left;
+  border-radius: 18px;
+}
+.trip30:hover {
+  background: #483665;
+}
+.trip30 span {
+  flex: 1;
+}
+.trip30 small {
+  display: block;
+  font-weight: 500;
+  color: #efdeff;
+  font-size: 12px;
+}
+.views30 {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  background: #eeeaf2;
+  border-radius: 16px;
+  margin: 14px 0 4px;
+}
+.views30 > button {
+  background: none;
+  font-size: 14px;
+  padding: 10px 12px;
+  flex: 1;
+  white-space: nowrap;
+  color: #645c6c;
+}
+.views30 .on {
+  background: #fff;
+  color: #ba205b;
+  box-shadow: 0 2px 8px #32193310;
+}
+.views30 .share30 {
+  color: #733567;
+  gap: 4px;
+}
+.flow30 {
+  font-size: 12px;
+  color: #5c546b;
+  margin: 5px 0 9px;
+  line-height: 1.5;
+}
+.time30 h2,
+.docs30 h2,
+.modal30 h2 {
+  font-size: 19px;
+  margin: 10px 0;
+}
+.scroll30 {
+  overflow: auto;
+  max-height: 65dvh;
+  isolation: isolate;
+  border-radius: 15px;
+  border: 1px solid #e6dfe8;
+  background: white;
+}
+.scroll30 table {
+  border-spacing: 0;
+  table-layout: fixed;
+  width: 100%;
+  font-size: 13px;
+}
+.scroll30 th,
+.scroll30 td {
+  width: 154px;
+  border-right: 1px solid #eeeaf1;
+  border-bottom: 1px solid #eeeaf1;
+  padding: 4px;
+  vertical-align: top;
+}
+.scroll30 th {
+  background: #fbf8fb;
+  vertical-align: middle;
+}
+.scroll30 th:first-child {
+  position: sticky;
+  left: 0;
+  width: 50px;
+  z-index: 1;
+  color: #766a7c;
+}
+.scroll30 thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.scroll30 thead th:first-child {
+  z-index: 3;
+}
+.scroll30 button {
+  display: block;
+  padding: 9px;
+  width: 100%;
+  font-size: 13px;
+}
+.scroll30 td button {
+  border-left: 4px solid;
+  line-height: 1.5;
+  text-align: left;
+  background: #f7f6fb;
+  border-radius: 9px;
+  margin: 3px 0;
+}
+.scroll30 small,
+.open30 small {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+}
+.modal30.shade {
+  z-index: 3200;
+  white-space: normal;
+}
+.modal30 > .panel {
+  width: min(520px, 100%);
+  overflow: auto;
+  max-height: 90dvh;
+  min-width: 0;
+  background: #fff;
+}
+.modal30 .line button,
+.modal30 button {
+  flex: initial;
+  background: #f7eff5;
+  padding: 10px 14px;
+}
+.modal30 .primary {
+  background: #c52366;
+  color: white;
+  width: 100%;
+  margin: 12px 0;
+}
+.modal30 textarea {
+  min-height: 90px;
+  margin: 8px 0;
+}
+.picks30 {
+  max-height: 28dvh;
+  overflow: auto;
+}
+.docs30 {
+  text-align: left;
+}
+.docs30 > article {
+  padding: 10px 0;
+  border-bottom: 1px solid #eee5ee;
+}
+.docs30 .tools {
+  font-size: 12px;
+  color: #6e5f7d;
+}
+.docs30 .tools button {
+  padding: 7px 10px;
+}
+.open30 {
+  justify-content: flex-start;
+  text-align: left;
+  width: 100%;
+  gap: 10px;
+  padding: 12px 4px;
+}
+.open30 svg {
+  color: #b12b61;
+  flex-shrink: 0;
+}
+.preview30 iframe,
+.preview30 img {
+  display: block;
+  width: 100%;
+  object-fit: contain;
+  border: none;
+  max-height: 62dvh;
+  margin: 12px auto;
+}
+.preview30 iframe {
+  height: 60dvh;
+}
+.mine30 summary {
+  cursor: pointer;
+  padding: 14px;
+  background: #faf4fa;
+  border-radius: 14px;
+}
+@media (max-width: 540px) {
+  .views30 > button {
+    font-size: 12px;
+    padding: 10px 4px;
+  }
+  .scroll30 td,
+  .scroll30 th {
+    width: 132px;
+  }
+  .docs30 .line {
+    flex-wrap: wrap;
+  }
+  .docs30 .line button {
+    font-size: 13px;
+    padding: 10px;
+  }
+}
+
+.ttPin.mini30 span {
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
+  border-width: 2px;
+}
+.scroll30.compact30 th,
+.scroll30.compact30 td {
+  width: auto;
+  padding: 2px;
+}
+.scroll30.compact30 th:first-child {
+  width: 38px;
+  font-size: 11px;
+}
+.scroll30.compact30 button {
+  padding: 6px 3px;
+  border-left-width: 3px;
+  font-size: 12px;
+  line-height: 1.35;
+  letter-spacing: -0.04em;
+}
+.scroll30.compact30 button small {
+  font-size: 10px;
+  color: #665775;
+  font-weight: 650;
+}
+.time30 .scale30 {
+  padding: 8px 12px;
+  font-size: 12px;
+}

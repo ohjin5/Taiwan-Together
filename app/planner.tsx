@@ -1,3 +1,4 @@
+import { CalendarShare, Timetable } from "./overview";
 import { shades } from "../lib/route";
 import { useRef, useState } from "react";
 import { dateAt, Entry, Plan, Trip, uid } from "../lib/alpha";
@@ -51,12 +52,22 @@ export function Dashboard({
             ? "지난 여행"
             : "여행 중"}
       </p>
+      <button className="trip30" onClick={() => go(0, -1)}>
+        <MapPinned size={22} />
+        <span>
+          전체 동선과 시간표
+          <small>
+            {t.days}일간 방문지 {t.lists[0].filter((x) => !x.scope).length}곳
+          </small>
+        </span>
+        ›
+      </button>
       <div className="stats">
         {metrics.map(([name, i]) => {
           const list = t.lists[i].filter((x) => !x.scope),
             n = list.filter((x) => x.done).length;
           return (
-            <button key={i} onClick={() => go(i, day)}>
+            <button key={i} onClick={() => go(i, i === 0 ? -1 : day)}>
               {name}
               <b>
                 {n} / {list.length}
@@ -126,11 +137,14 @@ export function Planner({
 }) {
   const list = plan.lists[0],
     days = Array.from({ length: plan.days }, (_, i) => i);
+  const [view, View] = useState<"map" | "grid" | "list">(
+    initialCandidates ? "list" : "map",
+  );
   const [only, O] = useState(initialCandidates),
     [include, H] = useState(false),
     [focus, P] = useState(-1),
     [edit, E] = useState<Editor>(),
-    [byDay, B] = useState(false),
+    [byDay, B] = useState(day < 0),
     [scope, C] = useState("");
   const drag = useRef<Entry | null>(null);
   const visible = day < 0 ? days : [day],
@@ -144,6 +158,7 @@ export function Planner({
       label: String(i + 1),
     })),
   );
+  if (day < 0) pins.forEach((pin, i) => (pin.label = String(i + 1)));
   if (include || only)
     alts.forEach((r) => pins.push({ r, id: list.indexOf(r), label: "☆" }));
   function start(r: Entry, source?: Entry, parent?: Entry) {
@@ -167,10 +182,13 @@ export function Planner({
     );
   }
   function select(i: number) {
+    View("map");
     P(i);
-    document
-      .querySelector(".mapBox")
-      ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    requestAnimationFrame(() =>
+      document
+        .querySelector(".mapBox")
+        ?.scrollIntoView({ block: "nearest", behavior: "smooth" }),
+    );
   }
   function shift(from: Entry, to: Entry) {
     if (from !== to) save(reorder(list, from, to));
@@ -209,7 +227,11 @@ export function Planner({
         )}
         <div className="stopLine">
           <button className="number" onClick={() => select(index)}>
-            {r.scope ? "☆" : i + 1}
+            {r.scope
+              ? "☆"
+              : day < 0
+                ? pins.find((p) => p.id === index)?.label
+                : i + 1}
           </button>
           <button className="stopTitle" onClick={() => select(index)}>
             <small>
@@ -373,136 +395,202 @@ export function Planner({
   }
   return (
     <section className="planner">
-      <div className="days">
-        {[-1, ...days].map((d) => (
-          <button
-            key={d}
-            className={day === d ? "on" : ""}
-            onClick={() => {
-              setDay(d);
-              P(-1);
-            }}
-          >
-            {d < 0
-              ? "전체 일정"
-              : "Day " +
-                (d + 1) +
-                (room ? " · " + dateAt(room.start, d).slice(5) : "")}
-          </button>
-        ))}
-      </div>
-      <div className="tools">
+      <div className="views30">
         <button
-          className={include ? "on" : ""}
-          onClick={() => H(!include)}
-          disabled={only}
+          className={view === "map" ? "on" : ""}
+          onClick={() => View("map")}
         >
-          <Star size={14} />
-          후보 {include || only ? "표시 중" : "숨김"}
+          지도
         </button>
-        <button onClick={() => B(!byDay)}>
-          색상 · {byDay ? "날짜별" : "유형별"}
+        <button
+          className={view === "grid" ? "on" : ""}
+          onClick={() => {
+            View("grid");
+            setDay(-1);
+            P(-1);
+            B(true);
+            O(false);
+          }}
+        >
+          전체 시간표
         </button>
-        <details className="legend29">
-          <summary>지도 범례</summary>
-          <div className="legend">
-            {(byDay
-              ? visible.slice(0, 8).map((d) => "Day " + (d + 1))
-              : categories
-            ).map((name, i) => (
-              <span
-                key={name}
-                style={{ borderColor: shades[byDay ? visible[i] % 8 : i] }}
-              >
-                {name}
-              </span>
-            ))}
-          </div>
-        </details>
-      </div>
-      <RouteMap
-        day={day}
-        rev={room?.rev}
-        apply={
-          room
-            ? async (items) => {
-                const next = [
-                  ...list.filter((x) => x.scope || x.day !== day),
-                  ...items,
-                ];
-                const ok = await save(next);
-                if (ok) {
-                  P(-1);
-                  O(false);
-                }
-                return ok;
-              }
-            : undefined
-        }
-        pins={pins}
-        city={plan.city}
-        focus={focus}
-        onPick={pick}
-        onPlace={
-          room
-            ? (point) =>
-                start({
-                  name: "",
-                  place: point,
-                  day: Math.max(0, day),
-                  scope: day < 0 ? "trip" : "day",
-                })
-            : undefined
-        }
-        byDay={byDay}
-      />
-      <div className="line">
-        <div className="tools">
-          <button className={!only ? "on" : ""} onClick={() => O(false)}>
-            일정 {pins.filter((p) => !p.r.scope).length}
-          </button>
-          <button className={only ? "on" : ""} onClick={() => O(true)}>
-            후보 장소 {alts.length}
-          </button>
-        </div>
+        <button
+          className={view === "list" ? "on" : ""}
+          onClick={() => View("list")}
+        >
+          목록
+        </button>
         {room && (
-          <button
-            className="primary"
-            onClick={() =>
-              start({
-                day: Math.max(day, 0),
-                name: "",
-                scope: only ? (day < 0 ? "trip" : "day") : undefined,
-              })
-            }
-          >
-            <Plus size={15} />
-            추가
-          </button>
+          <CalendarShare
+            key={room.id + ":" + room.rev + ":" + day}
+            room={room}
+            day={day}
+          />
         )}
       </div>
-      {only ? (
-        <>
-          <small>
-            가고 싶은 후보마다 한 표씩 선택하세요. 이름이나 주소를 바꾸면 투표가
-            초기화돼요.
-          </small>
-          {!alts.length && <p>가고 싶은 장소를 저장해 보세요.</p>}
-          {alts.map((r, i) => card(r, i, []))}
-        </>
+      {view === "grid" ? (
+        <Timetable
+          plan={plan}
+          room={room}
+          choose={(d, i) => {
+            setDay(d);
+            B(false);
+            View("map");
+            P(i ?? -1);
+            requestAnimationFrame(() =>
+              document
+                .querySelector(".planner")
+                ?.scrollIntoView({ block: "start" }),
+            );
+          }}
+        />
       ) : (
-        visible.map((d) => {
-          const seq = stops(list, d);
-          return (
-            <details open key={d} className="dayBlock">
-              <summary>
-                Day {d + 1}　{room && dateAt(room.start, d)} · {seq.length}곳
-              </summary>
-              {!seq.length && <p>등록된 일정이 없어요.</p>}
-              {seq.map((r, i) => card(r, i, seq))}
-            </details>
-          );
-        })
+        <>
+          <div className="days">
+            {[-1, ...days].map((d) => (
+              <button
+                key={d}
+                style={
+                  d >= 0 && day < 0
+                    ? { borderBottom: "3px solid " + shades[d % 8] }
+                    : undefined
+                }
+                className={day === d ? "on" : ""}
+                onClick={() => {
+                  setDay(d);
+                  B(d < 0);
+                  P(-1);
+                }}
+              >
+                {d < 0
+                  ? "전체 일정"
+                  : "Day " +
+                    (d + 1) +
+                    (room ? " · " + dateAt(room.start, d).slice(5) : "")}
+              </button>
+            ))}
+          </div>
+          {view === "map" && (
+            <>
+              <div className="tools">
+                <button
+                  className={include ? "on" : ""}
+                  onClick={() => H(!include)}
+                  disabled={only}
+                >
+                  <Star size={14} />
+                  후보 {include || only ? "표시 중" : "숨김"}
+                </button>
+                <button onClick={() => B(!byDay)}>
+                  색상 · {byDay ? "날짜별" : "유형별"}
+                </button>
+                <details className="legend29">
+                  <summary>지도 범례</summary>
+                  <div className="legend">
+                    {(byDay
+                      ? visible.slice(0, 8).map((d) => "Day " + (d + 1))
+                      : categories
+                    ).map((name, i) => (
+                      <span
+                        key={name}
+                        style={{
+                          borderColor: shades[byDay ? visible[i] % 8 : i],
+                        }}
+                      >
+                        {name}
+                      </span>
+                    ))}
+                  </div>
+                </details>
+              </div>
+              <RouteMap
+                day={day}
+                rev={room?.rev}
+                apply={
+                  room
+                    ? async (items) => {
+                        const next = [
+                          ...list.filter((x) => x.scope || x.day !== day),
+                          ...items,
+                        ];
+                        const ok = await save(next);
+                        if (ok) {
+                          P(-1);
+                          O(false);
+                        }
+                        return ok;
+                      }
+                    : undefined
+                }
+                pins={pins}
+                city={plan.city}
+                focus={focus}
+                onPick={pick}
+                onPlace={
+                  room
+                    ? (point) =>
+                        start({
+                          name: "",
+                          place: point,
+                          day: Math.max(0, day),
+                          scope: day < 0 ? "trip" : "day",
+                        })
+                    : undefined
+                }
+                byDay={byDay}
+              />
+            </>
+          )}
+          <div className="line">
+            <div className="tools">
+              <button className={!only ? "on" : ""} onClick={() => O(false)}>
+                일정 {pins.filter((p) => !p.r.scope).length}
+              </button>
+              <button className={only ? "on" : ""} onClick={() => O(true)}>
+                후보 장소 {alts.length}
+              </button>
+            </div>
+            {room && (
+              <button
+                className="primary"
+                onClick={() =>
+                  start({
+                    day: Math.max(day, 0),
+                    name: "",
+                    scope: only ? (day < 0 ? "trip" : "day") : undefined,
+                  })
+                }
+              >
+                <Plus size={15} />
+                추가
+              </button>
+            )}
+          </div>
+          {only ? (
+            <>
+              <small>
+                가고 싶은 후보마다 한 표씩 선택하세요. 이름이나 주소를 바꾸면
+                투표가 초기화돼요.
+              </small>
+              {!alts.length && <p>가고 싶은 장소를 저장해 보세요.</p>}
+              {alts.map((r, i) => card(r, i, []))}
+            </>
+          ) : (
+            visible.map((d) => {
+              const seq = stops(list, d);
+              return (
+                <details open key={d} className="dayBlock">
+                  <summary>
+                    Day {d + 1}　{room && dateAt(room.start, d)} · {seq.length}
+                    곳
+                  </summary>
+                  {!seq.length && <p>등록된 일정이 없어요.</p>}
+                  {seq.map((r, i) => card(r, i, seq))}
+                </details>
+              );
+            })
+          )}
+        </>
       )}
       {edit && (
         <div className="shade">

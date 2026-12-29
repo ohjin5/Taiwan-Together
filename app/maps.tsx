@@ -189,7 +189,7 @@ export function RouteMap({
     cache = useRef(new Map<string, Point>());
   const [lines, draw] = useState<Point[][]>([]);
   const [loaded, setLoaded] = useState("");
-  const [open, S] = useState(day >= 0 && pins.length > 0),
+  const [open, S] = useState(pins.length > 0),
     [msg, M] = useState(""),
     [large, L] = useState(false),
     [mode, A] = useState(false),
@@ -331,31 +331,70 @@ export function RouteMap({
         touched.current = true;
         fit(full);
       };
+      const leads = l.layerGroup().addTo(layer);
       function spread() {
-        const groups = new Map<string, number[]>();
-        positions.current.forEach((pos, id) => {
-          const px = v.project(pos);
-          const k = Math.round(px.x / 34) + "/" + Math.round(px.y / 34);
-          groups.set(k, [...(groups.get(k) || []), id]);
-        });
-        for (const ids of groups.values())
-          ids.forEach((id, i) => {
-            const px = v.project(positions.current.get(id)!);
-            const angle = (i * 2 * Math.PI) / ids.length;
-            const radius = ids.length === 1 ? 0 : Math.max(19, ids.length * 6);
-            markers.current
-              .get(id)
-              ?.setLatLng(
-                v.unproject(
-                  px.add(
-                    l.point(Math.cos(angle) * radius, Math.sin(angle) * radius),
-                  ),
-                ),
-              );
-          });
+        leads.clearLayers();
+        const occupied = new Set<string>(),
+          step = day < 0 ? 29 : 36;
+        const size = v.getSize();
+        for (const { id } of pins) {
+          const pos = positions.current.get(id);
+          if (!pos) continue;
+          const point = v.latLngToContainerPoint(pos);
+          let slot = point;
+          // Nearby markers occupy distinct screen cells. Thin leaders point to their actual coordinates.
+          if (
+            point.x >= 0 &&
+            point.y >= 0 &&
+            point.x < size.x &&
+            point.y < size.y
+          ) {
+            const x = Math.round((point.x - 17) / step),
+              y = Math.round((point.y - 17) / step);
+            let best = Infinity,
+              taken = "";
+            for (let radius = 0; radius <= 6; radius++) {
+              for (let i = x - radius; i <= x + radius; i++)
+                for (let j = y - radius; j <= y + radius; j++) {
+                  if (Math.max(Math.abs(i - x), Math.abs(j - y)) !== radius)
+                    continue;
+                  const key = i + "," + j,
+                    candidate = l.point(i * step + 17, j * step + 17);
+                  if (
+                    i < 0 ||
+                    j < 0 ||
+                    candidate.x > size.x - 15 ||
+                    candidate.y > size.y - 28 ||
+                    occupied.has(key) ||
+                    (candidate.x < 64 && candidate.y < 94)
+                  )
+                    continue;
+                  const distance = point.distanceTo(candidate);
+                  if (distance < best) {
+                    slot = candidate;
+                    best = distance;
+                    taken = key;
+                  }
+                }
+              if (taken) break;
+            }
+            if (taken) occupied.add(taken);
+          }
+          const adjusted = v.containerPointToLatLng(slot);
+          if (point.distanceTo(slot) > 17)
+            l.polyline([pos, adjusted], {
+              weight: 1,
+              color: "#39314c",
+              opacity: 0.65,
+              interactive: false,
+            }).addTo(leads);
+          markers.current.get(id)?.setLatLng(adjusted);
+        }
       }
-      v.on("zoomend", spread);
-      ctl.signal.addEventListener("abort", () => v.off("zoomend", spread));
+      v.on("moveend resize", spread);
+      ctl.signal.addEventListener("abort", () =>
+        v.off("moveend resize", spread),
+      );
       let prev: { day: number; point: Point } | undefined,
         miss = 0;
       M("위치 확인 중…");
@@ -400,15 +439,15 @@ export function RouteMap({
             ? shades[r.day % 8]
             : shades[Math.max(0, categories.indexOf(r.kind || ""))];
         const icon = l.divIcon({
-          className: "ttPin",
+          className: day < 0 ? "ttPin mini30" : "ttPin",
           html:
             '<span style="background:' +
             color +
             '">' +
             (r.scope ? "☆" : label) +
             "</span>",
-          iconSize: [32, 32],
-          iconAnchor: [16, 16],
+          iconSize: day < 0 ? [26, 26] : [32, 32],
+          iconAnchor: day < 0 ? [13, 13] : [16, 16],
         });
         const marker = l
           .marker(point, {
@@ -423,7 +462,8 @@ export function RouteMap({
               callbacks.current.onPick(id);
           });
         const text = document.createElement("span");
-        text.textContent = r.name;
+        text.textContent =
+          "Day " + (r.day + 1) + " · " + (r.time || "") + " " + r.name;
         marker.bindTooltip(text, { direction: "top", offset: [0, -15] });
         markers.current.set(id, marker);
         positions.current.set(id, point);
@@ -432,7 +472,7 @@ export function RouteMap({
           !touched.current &&
           (positions.current.size === 1 || positions.current.size === 4)
         )
-          fit(false);
+          fit(day < 0);
       }
       for (const { r, id } of pins) {
         if (r.scope) continue;
@@ -441,7 +481,11 @@ export function RouteMap({
           prev = undefined;
           continue;
         }
-        if (prev?.day === r.day && km(prev.point, point) < 80) {
+        if (
+          prev &&
+          (day < 0 || (prev.day === r.day && km(prev.point, point) < 80))
+        ) {
+          const overnight = prev.day !== r.day;
           const path = [prev.point, point];
           l.polyline(path, {
             color: "white",
@@ -451,16 +495,16 @@ export function RouteMap({
             interactive: false,
           }).addTo(layer);
           l.polyline(path, {
-            color: shades[r.day % 8],
-            weight: 3.5,
+            color: overnight ? "#494457" : shades[r.day % 8],
+            weight: overnight ? 2.5 : 3.5,
             className: "guide29",
-            dashArray: "6 7",
+            dashArray: overnight ? "2 9" : "6 7",
             interactive: false,
           }).addTo(layer);
         }
         prev = { day: r.day, point };
       }
-      if (!touched.current) fit(false);
+      if (!touched.current) fit(day < 0);
       spread();
       setLoaded(signature);
       M(
@@ -476,7 +520,7 @@ export function RouteMap({
       positions.current.clear();
       frame.current = () => {};
     };
-  }, [open, ready, signature, city, byDay]);
+  }, [open, ready, signature, city, byDay, day]);
   useEffect(() => {
     if (focus >= 0) {
       S(true);
@@ -563,6 +607,12 @@ export function RouteMap({
           추천 순서 미리보기 · 아직 저장되지 않았어요
         </div>
       )}
+      {open && day < 0 && (
+        <div className="flow30">
+          전체 {main.length}곳 · 숫자는 여행 순서, 회색 점선은 날짜 사이의
+          연결입니다.
+        </div>
+      )}
       {open && <div ref={host} className="leafCanvas" />}
       {open && (
         <>
@@ -587,7 +637,13 @@ export function RouteMap({
                 disabled={!located.includes(id)}
                 onClick={() => fly(id)}
               >
-                <b>
+                <b
+                  style={
+                    day < 0
+                      ? { background: shades[r.day % 8], padding: "0 6px" }
+                      : undefined
+                  }
+                >
                   {r.scope
                     ? "☆"
                     : day < 0
@@ -600,8 +656,7 @@ export function RouteMap({
           </div>
           <small>
             {located.length}/{pins.length}곳 표시 가능{" "}
-            {far > 0 &&
-              " · 주요 지역 밖 " + far + "곳은 전체 경로에서 확인하세요."}
+            {far > 0 && " · 주요 지역 밖 " + far + "곳"}
           </small>
         </>
       )}

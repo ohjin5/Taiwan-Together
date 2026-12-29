@@ -1,4 +1,5 @@
 "use client";
+import { Documents } from "./documents";
 import { Admin } from "./admin";
 import { Preferences, stopPush, Dock, Quick } from "./mobile";
 import { Ledger, Inbox } from "./ledger";
@@ -230,7 +231,7 @@ export default function Page() {
   function move27(n: number) {
     CV(n === 9);
     themeMode(false);
-    if (n === 9) D(-1);
+    if (n === 9 || n === 0) D(-1);
     else if (day < 0 && n !== 0) D(0);
     T(n === 9 ? 0 : n);
     window.scrollTo(0, 0);
@@ -451,7 +452,7 @@ export default function Page() {
     }
     F("");
   }
-  const notice = <small>v2.9 · {offline ? "동기화 지연" : "Supabase"}</small>;
+  const notice = <small>v3.0 · {offline ? "동기화 지연" : "Supabase"}</small>;
   if (!me)
     return (
       <div className="auth">
@@ -500,7 +501,7 @@ export default function Page() {
                 preview(a);
                 go("미리보기");
                 T(0);
-                D(0);
+                D(-1);
               }
             }}
           >
@@ -674,7 +675,7 @@ export default function Page() {
                     preview(a);
                     go("미리보기");
                     T(0);
-                    D(0);
+                    D(-1);
                   } catch {
                     alert(
                       "Trip Together 템플릿 JSON 파일을 선택해주세요. (최대 500KB)",
@@ -740,6 +741,10 @@ export default function Page() {
               </button>
             )}
             <Preferences />
+            <details className="mine30">
+              <summary>내 여행 문서 관리</summary>
+              <Documents key={me.id} me={me.id} />
+            </details>
             <p>
               {me.name} · 여행 {trips.length}개
             </p>
@@ -883,7 +888,8 @@ export default function Page() {
                     key={s}
                     className={tab === i ? "on" : ""}
                     onClick={() => {
-                      if (day < 0 && i !== 0) D(0);
+                      if (i === 0) D(-1);
+                      else if (day < 0) D(0);
                       CV(false);
                       themeMode(false);
                       T(i);
@@ -1059,6 +1065,9 @@ export default function Page() {
               </div>
             ) : (
               <>
+                {room && tab === 4 && (
+                  <Documents key={room.id + me.id} room={room} me={me.id} />
+                )}
                 <div className="line">
                   <h2>{tab === 3 ? "공동 드레스코드" : sections[tab]}</h2>
                   {room && (

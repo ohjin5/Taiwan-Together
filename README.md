@@ -1,10 +1,15 @@
-# Trip Together v2.9.0
+# Trip Together v3.0.0
+
+## 전체 지도 · 시간표 · 여행 문서함
+
+[사용법과 카카오 연동 검토](OVERVIEW.md)
+
 
 ## 여행 일정과 지도
 
 [템플릿 공유, 동선 비교, 적용 및 배포 안내](TRAVEL.md)
 
-기존 운영 DB는 012까지 적용했습니다. 다른 프로젝트는 011 이후 012_public_routes.sql을 적용하세요.
+기존 운영 DB는 013까지 적용했습니다. 다른 프로젝트는 011 이후 012_public_routes.sql, 013_documents.sql 순서로 적용하세요.
 
 ## 관리자 대시보드
 
