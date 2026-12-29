@@ -1,3 +1,4 @@
+import { landmarks } from "./landmarks.ts";
 import { seed } from "./model.ts";
 export const sections = [
   "일정",
@@ -13,6 +14,9 @@ export type Entry = {
   split?: string[];
   shares?: number[];
   currency?: string;
+  closes?: string;
+  stay?: number;
+  fixed?: boolean;
   original?: string;
   sid?: string;
   gid?: string;
@@ -69,6 +73,16 @@ export type State = {
 export const dateAt = (start: string, n = 0) =>
   new Date(Date.parse(start) + 86400000 * n).toISOString().slice(0, 10);
 export const uid = () => crypto.randomUUID();
+export function shareable(r: Entry) {
+  return (
+    !r.scope &&
+    r.kind !== "숙소" &&
+    !["flight", "airport", "hotel", "taoyuan"].includes(r.img || "") &&
+    !/(공항|항공|비행기|숙소|호텔|체크인|체크아웃|예약번호|탑승권|airport|hotel|flight|[a-z]{2}[- ]?[0-9]{3,4})/i.test(
+      r.name + " " + (r.place || ""),
+    )
+  );
+}
 export function publish(t: Trip, author: string): Plan {
   const { name, city, cover, currency, days } = t;
   return {
@@ -78,16 +92,22 @@ export function publish(t: Trip, author: string): Plan {
     currency,
     days,
     author,
-    lists: t.lists.slice(0, 4).map((list) =>
-      list.map(({ name, note, day, time, img, place }) => ({
-        name,
-        note,
-        day,
-        time,
-        img,
-        place,
-      })),
-    ),
+    lists: [
+      t.lists[0]
+        .filter(shareable)
+        .map(({ name, day, time, img, place, kind, stay }) => ({
+          name,
+          day,
+          time,
+          img,
+          place,
+          kind,
+          stay,
+        })),
+      [],
+      [],
+      [],
+    ],
   };
 }
 export function copyPlan(p: Plan, start: string, owner: string): Trip {
@@ -104,21 +124,37 @@ export function copyPlan(p: Plan, start: string, owner: string): Trip {
 export function initial(today: string): State {
   const d = seed();
   const taiwan: Plan = {
-    name: "타이베이 야시장과 지우펀",
+    name: "타이베이 첫 여행 · 야시장과 지우펀",
     city: "대만 타이베이",
     cover: "jiufen",
     currency: "TWD",
     days: 4,
-    author: "여행토끼",
+    author: "Trip Together",
+    tags: ["첫 여행", "먹방", "산책"],
     lists: [
-      d.itinerary_items.map((r) => ({
-        day: r.day,
-        name: r.name,
-        note: [r.desc, r.move].filter(Boolean).join(" · "),
-        time: r.time,
-        img: r.img,
-        place: r.place,
-      })),
+      [
+        0,
+        3,
+        2,
+        1,
+        4,
+        ...Array.from(
+          { length: d.itinerary_items.length - 5 },
+          (_, i) => i + 5,
+        ),
+      ].map((ix, slot) => {
+        const r = d.itinerary_items[ix];
+        return {
+          day: r.day,
+          name: r.name,
+          note: r.desc,
+          kind: r.kind,
+          stay: r.duration,
+          time: d.itinerary_items[slot].time,
+          img: r.img,
+          place: r.place,
+        };
+      }),
       d.foods.map((r) => ({
         day: 0,
         name: r.name,
@@ -160,9 +196,14 @@ export function initial(today: string): State {
       days: stops.length,
       lists: [
         stops.flatMap((s, day) =>
-          s
-            .split(",")
-            .map((name, i) => ({ day, name, time: i ? "15:00" : "10:00" })),
+          s.split(",").map((name, i) => ({
+            day,
+            name,
+            time: ["10:00", "12:30", "15:00", "18:00"][i],
+            place: landmarks[name],
+            stay: 75,
+            kind: "관광",
+          })),
         ),
         [],
         ["충전기", "우산", "상비약"].map((name) => ({ name, day: 0 })),
@@ -173,8 +214,8 @@ export function initial(today: string): State {
   const plans = [
     taiwan,
     sample("일본 오사카", "오사카 골목 미식 여행", "JPY", "food", "모모", [
-      "구로몬 시장,도톤보리",
-      "오사카성,우메다",
+      "구로몬 시장,난바 파크스,도톤보리",
+      "오사카성,나카노시마 공원,우메다",
       "신세카이,덴노지",
       "난바 파크스,난바역",
     ]),
@@ -183,11 +224,53 @@ export function initial(today: string): State {
       "산방산,천지연 폭포",
       "성산일출봉,세화 해변",
     ]),
+    sample(
+      "대한민국 서울",
+      "부모님과 천천히 걷는 고궁 여행",
+      "KRW",
+      "sea",
+      "Trip Together",
+      ["경복궁,국립민속박물관,인사동,청계광장", "덕수궁,서울시립미술관,정동길"],
+    ),
+    sample(
+      "대한민국 부산",
+      "친구와 바다 따라 사진 산책",
+      "KRW",
+      "sea",
+      "Trip Together",
+      [
+        "해운대 해수욕장,동백섬,더베이101,광안리 해수욕장",
+        "흰여울문화마을,보수동 책방골목,국제시장,자갈치시장",
+      ],
+    ),
+    sample(
+      "일본 도쿄",
+      "혼자 떠나는 전시와 골목 여행",
+      "JPY",
+      "food",
+      "Trip Together",
+      [
+        "우에노 공원,도쿄 국립박물관,아메요코,센소지",
+        "메이지 신궁,요요기 공원,오모테산도,시부야 스크램블 교차로",
+        "도쿄역,마루노우치,긴자",
+      ],
+    ),
+    sample(
+      "대만 타이베이",
+      "아이와 쉬어 가는 타이베이",
+      "TWD",
+      "jiufen",
+      "Trip Together",
+      [
+        "타이베이 동물원,마오콩 케이블카 동물원역,마오콩역",
+        "국립대만박물관,얼얼바 평화공원,시먼딩",
+      ],
+    ),
   ];
   const users = ["여행자", "모모", "구름이", "여름", "보리"].map(
     (name, animal) => ({ id: "demo" + animal, name, animal }),
   );
-  const trips = plans.map((p, i) => ({
+  const trips = plans.slice(0, 3).map((p, i) => ({
     ...copyPlan(p, dateAt(today, [2, 65, -30][i]), "demo0"),
     members: users.slice(0, [2, 4, 5][i]).map((u) => u.id),
     rate: [44, 9, 1][i],
@@ -221,6 +304,10 @@ export function readPlan(text: string): Plan {
     return items.map((r) => {
       if (!Number.isInteger(r.day) || r.day < 0 || r.day >= v.days) fail();
       return {
+        stay:
+          Number.isInteger(r.stay) && r.stay >= 0 && r.stay <= 720
+            ? r.stay
+            : undefined,
         sid: r.sid ? str(r.sid, 80) : undefined,
         anchor: r.anchor ? str(r.anchor, 80) : undefined,
         scope: ["day", "trip", "stop"].includes(r.scope) ? r.scope : undefined,

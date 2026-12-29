@@ -20,7 +20,7 @@ export async function rpc(op: string, arg: object = {}) {
 export async function load(): Promise<State> {
   const data = (await rpc("load")) as State;
   data.group = await rpc("group:list");
-  data.plans.push(...initial("2026-12-30").plans);
+  data.plans.push(...initial("2027-05-01").plans);
   return data;
 }
 export async function login(

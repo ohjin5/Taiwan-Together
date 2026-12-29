@@ -127,7 +127,7 @@ export function Planner({
   const list = plan.lists[0],
     days = Array.from({ length: plan.days }, (_, i) => i);
   const [only, O] = useState(initialCandidates),
-    [include, H] = useState(true),
+    [include, H] = useState(false),
     [focus, P] = useState(-1),
     [edit, E] = useState<Editor>(),
     [byDay, B] = useState(false),
@@ -221,6 +221,11 @@ export function Planner({
                     : "Day " + (r.day + 1)
                 : r.time || "시간 미정"}
               　{r.kind}
+              {!r.scope && " · " + (r.stay ?? 60) + "분"}
+              {r.fixed && " · 고정"}
+              {typeof r.closes === "string" &&
+                r.closes &&
+                " · " + r.closes + " 마감"}
             </small>
             <strong>
               {r.done ? "✓ " : ""}
@@ -398,21 +403,42 @@ export function Planner({
         <button onClick={() => B(!byDay)}>
           색상 · {byDay ? "날짜별" : "유형별"}
         </button>
-      </div>
-      <div className="legend">
-        {(byDay
-          ? visible.slice(0, 8).map((d) => "Day " + (d + 1))
-          : categories
-        ).map((name, i) => (
-          <span
-            key={name}
-            style={{ borderColor: shades[byDay ? visible[i] % 8 : i] }}
-          >
-            {name}
-          </span>
-        ))}
+        <details className="legend29">
+          <summary>지도 범례</summary>
+          <div className="legend">
+            {(byDay
+              ? visible.slice(0, 8).map((d) => "Day " + (d + 1))
+              : categories
+            ).map((name, i) => (
+              <span
+                key={name}
+                style={{ borderColor: shades[byDay ? visible[i] % 8 : i] }}
+              >
+                {name}
+              </span>
+            ))}
+          </div>
+        </details>
       </div>
       <RouteMap
+        day={day}
+        rev={room?.rev}
+        apply={
+          room
+            ? async (items) => {
+                const next = [
+                  ...list.filter((x) => x.scope || x.day !== day),
+                  ...items,
+                ];
+                const ok = await save(next);
+                if (ok) {
+                  P(-1);
+                  O(false);
+                }
+                return ok;
+              }
+            : undefined
+        }
         pins={pins}
         city={plan.city}
         focus={focus}
@@ -506,6 +532,9 @@ export function Planner({
                 original: get("original") || undefined,
                 gid: get("gid") || undefined,
                 kind: get("kind"),
+                stay: scope ? undefined : Number(get("stay")),
+                closes: scope ? undefined : get("closes") || undefined,
+                fixed: !scope && get("fixed") === "on",
                 note: get("note"),
                 day: scope === "stop" ? edit.r.day : +get("day"),
                 time: scope ? undefined : get("time"),
@@ -579,6 +608,39 @@ export function Planner({
                 시간
                 <input type="time" name="time" defaultValue={edit.r.time} />
               </label>
+            )}
+            {!scope && (
+              <>
+                <label>
+                  체류 시간 (분)
+                  <input
+                    type="number"
+                    name="stay"
+                    min="0"
+                    max="720"
+                    required
+                    defaultValue={edit.r.stay ?? 60}
+                  />
+                </label>
+                <label>
+                  마감 시각 (선택 · 현지 기준)
+                  <input
+                    type="time"
+                    name="closes"
+                    defaultValue={
+                      typeof edit.r.closes === "string" ? edit.r.closes : ""
+                    }
+                  />
+                </label>
+                <label className="review29">
+                  <input
+                    type="checkbox"
+                    name="fixed"
+                    defaultChecked={!!edit.r.fixed}
+                  />
+                  동선 최적화에서 순서와 시각 고정
+                </label>
+              </>
             )}
             <label>
               장소 유형

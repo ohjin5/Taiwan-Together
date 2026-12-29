@@ -1,3 +1,5 @@
+import { Smart } from "./smart";
+import { link } from "../lib/route";
 import { useEffect, useRef, useState } from "react";
 import { localPoints, km } from "../lib/travel";
 import type * as Leaf from "leaflet";
@@ -161,6 +163,9 @@ export function SearchPlace({
 }
 export type Pin = { r: Entry; id: number; label: string };
 export function RouteMap({
+  day,
+  apply,
+  rev,
   pins,
   city,
   focus,
@@ -168,6 +173,9 @@ export function RouteMap({
   onPlace,
   byDay,
 }: {
+  day: number;
+  rev?: number;
+  apply?: (rows: Entry[]) => Promise<boolean>;
   pins: Pin[];
   city: string;
   focus: number;
@@ -179,7 +187,9 @@ export function RouteMap({
     map = useRef<Leaf.Map | null>(null),
     markers = useRef(new Map<number, Leaf.Marker>()),
     cache = useRef(new Map<string, Point>());
-  const [open, S] = useState(false),
+  const [lines, draw] = useState<Point[][]>([]);
+  const [loaded, setLoaded] = useState("");
+  const [open, S] = useState(day >= 0 && pins.length > 0),
     [msg, M] = useState(""),
     [large, L] = useState(false),
     [mode, A] = useState(false),
@@ -226,11 +236,14 @@ export function RouteMap({
       r.place,
       r.scope,
       r.kind,
+      r.time,
+      r.fixed,
+      r.stay,
       r.done,
     ]),
   );
   useEffect(() => {
-    if (!open || !key) return;
+    if (!open) return;
     let active = true,
       observer: ResizeObserver | undefined;
     import("leaflet")
@@ -238,7 +251,10 @@ export function RouteMap({
         if (!active || !host.current) return;
         const view = l
           .map(host.current, { worldCopyJump: true })
-          .setView([25.04, 121.53], 11);
+          .setView(
+            coords(pins[0]?.r.place) || [22, 110],
+            coords(pins[0]?.r.place) ? 12 : 3,
+          );
         map.current = view;
         view.on("dragstart", () => {
           touched.current = true;
@@ -250,12 +266,15 @@ export function RouteMap({
           touched.current = true;
         });
         l.tileLayer(
-          "https://maps.geoapify.com/v1/tile/osm-bright/{z}/{x}/{y}.png?apiKey=" +
-            encodeURIComponent(key),
+          key
+            ? "https://maps.geoapify.com/v1/tile/osm-bright/{z}/{x}/{y}.png?apiKey=" +
+                encodeURIComponent(key)
+            : "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
           {
             maxZoom: 19,
-            attribution:
-              '<a href="https://www.geoapify.com/">Powered by Geoapify</a> | © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+            attribution: !key
+              ? '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+              : '<a href="https://www.geoapify.com/">Powered by Geoapify</a> | © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
           },
         )
           .on("tileerror", () => {
@@ -292,6 +311,7 @@ export function RouteMap({
       const l = await import("leaflet");
       if (ctl.signal.aborted) return;
       layer = l.layerGroup().addTo(v);
+      setLoaded("");
       found([]);
       highlight(-1);
       outside(0);
@@ -348,7 +368,7 @@ export function RouteMap({
         if (ctl.signal.aborted) return;
         const query = r.place || city + " " + r.name;
         let point = coords(query) || cache.current.get(query);
-        if (!point) {
+        if (!point && key) {
           try {
             const timer = AbortSignal.timeout(5500);
             const [hit] = await search(
@@ -398,8 +418,9 @@ export function RouteMap({
           })
           .addTo(layer)
           .on("click", () => {
-            L(false);
-            callbacks.current.onPick(id);
+            highlight(id);
+            if (!host.current?.closest(".mapWide"))
+              callbacks.current.onPick(id);
           });
         const text = document.createElement("span");
         text.textContent = r.name;
@@ -424,6 +445,7 @@ export function RouteMap({
           const path = [prev.point, point];
           l.polyline(path, {
             color: "white",
+            className: "guide29",
             weight: 6,
             opacity: 0.95,
             interactive: false,
@@ -431,6 +453,7 @@ export function RouteMap({
           l.polyline(path, {
             color: shades[r.day % 8],
             weight: 3.5,
+            className: "guide29",
             dashArray: "6 7",
             interactive: false,
           }).addTo(layer);
@@ -439,6 +462,7 @@ export function RouteMap({
       }
       if (!touched.current) fit(false);
       spread();
+      setLoaded(signature);
       M(
         (miss ? miss + "곳 위치 미확인 · " : "") +
           "점선은 방문 순서입니다. 검색 위치는 실제 장소와 다를 수 있어요.",
@@ -454,17 +478,77 @@ export function RouteMap({
     };
   }, [open, ready, signature, city, byDay]);
   useEffect(() => {
-    if (focus >= 0) fly(focus);
-  }, [focus]);
-  if (!key)
-    return (
-      <p className="mapHint">
-        Geoapify 키 등록 전에도 지도 링크를 불러오고 외부 길찾기를 사용할 수
-        있어요.
-      </p>
-    );
+    if (focus >= 0) {
+      S(true);
+      fly(focus);
+    }
+  }, [focus, loaded]);
+  const [order, showOrder] = useState<number[]>([]);
+  const main = pins.filter((p) => !p.r.scope);
+  const preview =
+    order.length > 0 &&
+    order.length === main.length &&
+    loaded === signature &&
+    order.every((i) => !!main[i]);
+  const display = preview
+    ? [
+        ...order.map((idx, i) => ({ ...main[idx], label: String(i + 1) })),
+        ...pins.filter((p) => p.r.scope),
+      ]
+    : pins;
+  const active = display.find((p) => p.id === chosen);
+  useEffect(() => {
+    const v = map.current;
+    if (!open || !v) return;
+    for (const p of display) {
+      const el = markers.current.get(p.id)?.getElement()?.querySelector("span");
+      if (el) el.textContent = p.label;
+    }
+    const path = lines.length
+      ? lines
+      : preview
+        ? [order.map((i) => positions.current.get(main[i].id)!)]
+        : [];
+    if (!path.length || path.flat().some((x) => !x)) return;
+    let layer: Leaf.LayerGroup | undefined,
+      cancel = false;
+    import("leaflet").then((l) => {
+      if (cancel) return;
+      layer = l.layerGroup().addTo(v);
+      l.polyline(path, { color: "#fff", weight: 9, interactive: false }).addTo(
+        layer,
+      );
+      l.polyline(path, {
+        color: preview ? "#9b2077" : "#2655d1",
+        dashArray: lines.length ? undefined : "6 6",
+        weight: 5,
+        interactive: false,
+      }).addTo(layer);
+      v.fitBounds(l.latLngBounds(path.flat()), {
+        padding: [35, 40],
+        maxZoom: 16,
+      });
+    });
+    return () => {
+      cancel = true;
+      layer?.remove();
+    };
+  }, [lines, open, ready, order, loaded]);
+  useEffect(() => {
+    if (chosen >= 0)
+      host.current?.parentElement
+        ?.querySelector(".pinList .on")
+        ?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [chosen]);
+  const canRoute = main.every((p) => positions.current.has(p.id));
   return (
-    <div className={"mapBox" + (large ? " mapWide" : "")}>
+    <div
+      className={
+        "mapBox" +
+        (lines.length || preview ? " routed29" : "") +
+        (large ? " mapWide" : "")
+      }
+    >
       {open && (
         <div className="tools mapToolbar">
           <button onClick={() => frame.current(false)}>주요 지역</button>
@@ -474,18 +558,42 @@ export function RouteMap({
           </button>
         </div>
       )}
+      {open && preview && (
+        <div className="preview29">
+          추천 순서 미리보기 · 아직 저장되지 않았어요
+        </div>
+      )}
       {open && <div ref={host} className="leafCanvas" />}
       {open && (
         <>
+          {active && (
+            <div className="selected29">
+              <b>
+                {active.r.scope
+                  ? "☆"
+                  : "Day " + (active.r.day + 1) + " · " + active.label}
+                　{active.r.name}
+              </b>
+              <a target="_blank" rel="noreferrer" href={link(active.r, city)}>
+                지도 열기 ↗
+              </a>
+            </div>
+          )}
           <div className="pinList">
-            {pins.map(({ r, id, label }) => (
+            {display.map(({ r, id, label }) => (
               <button
                 key={id}
                 className={chosen === id ? "on" : ""}
                 disabled={!located.includes(id)}
                 onClick={() => fly(id)}
               >
-                <b>{r.scope ? "☆" : label}</b>
+                <b>
+                  {r.scope
+                    ? "☆"
+                    : day < 0
+                      ? "D" + (r.day + 1) + "·" + label
+                      : label}
+                </b>
                 {r.name}
               </button>
             ))}
@@ -497,6 +605,33 @@ export function RouteMap({
           </small>
         </>
       )}
+      {open && day < 0 && (
+        <small>날짜를 선택하면 하루 동선을 최적화할 수 있어요.</small>
+      )}
+      {open &&
+        day >= 0 &&
+        loaded === signature &&
+        main.length > 1 &&
+        (main.length > 30 ? (
+          <p>하루 30곳까지 경로를 계산합니다.</p>
+        ) : canRoute ? (
+          <Smart
+            key={signature + rev + day}
+            rows={main.map((p) => p.r)}
+            points={main.map((p) => positions.current.get(p.id)!)}
+            save={apply}
+            draw={draw}
+            showOrder={showOrder}
+          />
+        ) : (
+          <p>
+            동선 계산에 필요한 위치를 수정하세요 ·{" "}
+            {main
+              .filter((p) => !positions.current.has(p.id))
+              .map((p) => p.r.name)
+              .join(", ")}
+          </p>
+        ))}
       <div className="actions">
         <button
           onClick={() => {
@@ -538,7 +673,9 @@ export function RouteMap({
             ? "지도 타일을 불러오지 못했습니다. 키와 허용 도메인을 확인하세요."
             : mode
               ? "추가할 위치를 지도에서 누르세요."
-              : msg}
+              : lines.length
+                ? "실선은 Geoapify 예상 이동 경로입니다."
+                : msg}
         </small>
       )}
     </div>

@@ -53,6 +53,9 @@ create function vault.create_secret(text,text) returns void language sql as $$in
     };
 
     await db.exec(readFileSync("supabase/migrations/011_admin.sql", "utf8"));
+    await db.exec(
+      readFileSync("supabase/migrations/012_public_routes.sql", "utf8"),
+    );
     const admin = async (op = "overview", id = null) =>
       (await sql("select tt_admin($1,$2) a", [op, id])).a;
     const api = async (op, arg = {}) =>
@@ -62,9 +65,15 @@ create function vault.create_secret(text,text) returns void language sql as $$in
     await assert.rejects(admin());
     await assert.rejects(sql("select * from tt_beta.admins"));
     const doc = initial("2026-12-28").trips[0];
+    doc.lists[0][0].note = "private";
+    doc.lists[0][1].name = "항공편 출발";
     await api("create", { id: doc.id, doc });
-    const arg = { id: doc.id, rev: 1, name: "plan" };
+    const arg = { id: doc.id, rev: 1, name: "plan", selected: [0, 1] };
+    await assert.rejects(api("publish", { ...arg, selected: [] }));
     await api("publish", arg);
+    const plan = (await api("load")).plans[0];
+    assert.equal(plan.lists[0].length, 1);
+    assert.doesNotMatch(JSON.stringify(plan), /private|항공편/);
     await api("load");
     await api("load");
     await sql("select tt_fault('save')");

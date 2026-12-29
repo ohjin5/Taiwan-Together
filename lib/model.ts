@@ -58,25 +58,6 @@ export function look(day: number, user: string, i: number): Row {
     })),
   };
 }
-const places: Record<string, string> = {
-  flight: "청주국제공항",
-  taoyuan: "桃園國際機場",
-  airport: "桃園國際機場",
-  train: "桃園機場捷運 A1",
-  hotel,
-  temple: "松山慈祐宮",
-  market: "饒河街夜市",
-  square: "中正紀念堂",
-  city: "台北101",
-  night: "台北101",
-  rock: "野柳地質公園",
-  falls: "十分瀑布",
-  train2: "十分老街",
-  jiufen: "九份老街",
-  bus: "台北車站",
-  cake: "佳德糕餅",
-  ice: "天津蔥抓餅",
-};
 export function seed(demo = false): DB {
   let restaurants: Row[] = [],
     food_restaurants: Row[] = [];
@@ -90,36 +71,9 @@ export function seed(demo = false): DB {
     trip_settings: [{ id: "settings", budget: 3000000, rate: 44 }],
     itinerary_items: plans.flatMap((plan, day) =>
       plan.split("\n").map((line, order) => {
-        const [time, name, img, desc, duration, move, food = ""] =
-          line.split("|");
-        // A photo is reused at several stops. Navigation must follow the stop, not the photo.
-        const destinations: Record<string, string> = {
-          "0_2": "桃園國際機場捷運",
-          "0_3": "南港車站",
-          "1_0": "阜杭豆漿",
-          "1_2": "金峰魯肉飯",
-          "1_3": "永康街",
-          "1_4": "永康牛肉麵",
-          "1_7": "鼎泰豐 遠百信義 A13",
-          "1_10": hotel,
-          "0_5": "佳德糕餅",
-          "1_8": "臺北市政府前市民廣場",
-          "2_3": "十分瀑布",
-          "2_4": "十分老街",
-          "2_5": "九份老街",
-          "3_7": "桃園國際機場",
-          "2_0": "台北車站",
-          "2_6": "寧夏夜市",
-          "3_1": "台北車站",
-          "3_2": "西門町",
-          "3_3": "阿宗麵線 西門",
-          "3_4": "劉山東牛肉麵",
-          "3_5": "台北車站",
-          "3_6": "桃園機場捷運 A1",
-          "3_8": "桃園國際機場",
-          "3_9": places.flight,
-        };
-        const place = destinations[day + "_" + order] || places[img] || name;
+        const [time, name, img, desc, duration, kind, place] = line.split("|");
+        const move = "",
+          food = "";
         return {
           day,
           order,
@@ -131,6 +85,7 @@ export function seed(demo = false): DB {
           move,
           food,
           place,
+          kind,
           id: "i" + day + "_" + order,
           reserved: img === "flight" || img === "hotel",
         };
@@ -140,23 +95,10 @@ export function seed(demo = false): DB {
     bookings: bookings.map((name, i) => ({
       id: "b" + i,
       name,
-      status: i < 2 ? "발권 완료" : i === 2 ? "예약 완료" : "예약 필요",
-      time:
-        [
-          "12.30 청주 CJJ 08:45 → 타오위안 TPE 10:30 · 2시간 45분",
-          "01.02 타오위안 TPE 18:50 → 청주 CJJ 22:10 · 2시간 20분",
-          "12.30 15시 이후 → 01.02 12시까지",
-        ][i] || "",
-      note:
-        i < 2
-          ? "에어로케이 · 각 공항 현지 시간"
-          : i === 2
-            ? "포르테 호텔 시즈 / 汐止福泰大飯店 · 디럭스 트윈베드 · 조식 불포함"
-            : "",
-      link:
-        i === 11
-          ? "https://www.fortehotelxizhi.com.tw/en/service-detail/location/"
-          : "",
+      status: "예약 필요",
+      time: "",
+      note: "",
+      link: "",
     })),
     daily_dress_codes: themes.map((name, i) => ({
       id: String(i),
@@ -178,10 +120,7 @@ export function seed(demo = false): DB {
                 ? "의류"
                 : "생활용품",
       order: i,
-      done:
-        i === 1 ||
-        i === 2 ||
-        (demo && [0, 4, 5, 8, 10, 11, 12, 13, 14, 15, 16, 19].includes(i)),
+      done: demo && [0, 4, 5, 8, 10, 11, 12, 13, 14, 15, 16, 19].includes(i),
     })),
     foods: menu,
     restaurants,
@@ -197,19 +136,7 @@ export function seed(demo = false): DB {
     favorites: [],
     daily_outfits: [],
     settlements: [],
-    expenses: [410000, 530000, 692953].map((amount, i) => ({
-      id: "b" + i,
-      name: bookings[i],
-      category: i === 2 ? "숙박" : "항공",
-      amount,
-      currency: "KRW",
-      rate: 1,
-      payer: "",
-      share: 50,
-      mode: "%",
-      pre: true,
-      time: "",
-    })),
+    expenses: [],
   };
 }
 export function change(db: DB, changes: Change[]) {

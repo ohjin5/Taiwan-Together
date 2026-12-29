@@ -31,6 +31,7 @@ import {
   uid,
   State,
   Trip,
+  shareable,
   Plan,
   Entry,
 } from "../lib/alpha";
@@ -424,7 +425,10 @@ export default function Page() {
     } else if (form === "프로필 수정") {
       if (!(await run("profile", { name, animal }))) return;
     } else if (form === "템플릿 공유") {
-      if (!(await run("publish", { id, rev: room?.rev, name }))) return;
+      const selected = data.getAll("publicStop").map(Number);
+      if (!selected.length) return E("공개할 방문 장소를 선택하세요.");
+      if (!(await run("publish", { id, rev: room?.rev, name, selected })))
+        return;
       home("템플릿");
     } else {
       const r = {
@@ -447,7 +451,7 @@ export default function Page() {
     }
     F("");
   }
-  const notice = <small>v2.8 · {offline ? "동기화 지연" : "Supabase"}</small>;
+  const notice = <small>v2.9 · {offline ? "동기화 지연" : "Supabase"}</small>;
   if (!me)
     return (
       <div className="auth">
@@ -689,6 +693,26 @@ export default function Page() {
               value={q}
               onChange={(e) => Q(e.target.value)}
             />
+            <div className="days">
+              {[
+                "전체",
+                "첫 여행",
+                "아이",
+                "부모님",
+                "친구",
+                "혼자",
+                "제주",
+                "오사카",
+              ].map((tag) => (
+                <button
+                  key={tag}
+                  className={q === (tag === "전체" ? "" : tag) ? "on" : ""}
+                  onClick={() => Q(tag === "전체" ? "" : tag)}
+                >
+                  {tag}
+                </button>
+              ))}
+            </div>
             {cards(
               state.plans.filter((a) =>
                 (a.city + a.name + a.author + (a.tags || []).join("")).includes(
@@ -772,6 +796,12 @@ export default function Page() {
                   "명"
                 : p.author + "님의 템플릿"}
             </div>
+            {!room && (
+              <p>
+                방문 시간과 위치는 예시입니다. 복사 후 출발지, 항공편, 숙소를 내
+                일정에 맞게 추가하세요.
+              </p>
+            )}
             <div className="actions">
               {!room ? (
                 <>
@@ -1271,12 +1301,31 @@ export default function Page() {
             ) : form === "템플릿 공유" ? (
               <>
                 <p>
-                  가입한 모든 회원에게 닉네임과 여행지, 스타일, 일정과 후보
-                  장소, 맛집, 준비물, 공동 드레스코드가 공개됩니다. 개인 코디와
-                  코디함은 제외됩니다. 메모에 개인정보가 없는지 확인하세요.
-                  예약과 가계부, 완료 표시는 제외됩니다.
+                  닉네임, 여행지, 일수, 아래에서 선택한 방문 장소와
+                  시간·위치·유형·체류 시간이 공개됩니다. 개인 메모, 항공편,
+                  숙소, 후보와 다른 목록은 제외됩니다.
                 </p>
-                {field("템플릿 제목", "name", room?.name)}
+                {field(
+                  "템플릿 제목",
+                  "name",
+                  room?.city + " " + room?.days + "일 코스",
+                )}
+                <p>
+                  공개할 장소를 직접 선택하세요. 주소나 이름에 개인정보가 없는지
+                  확인하세요.
+                </p>
+                {room?.lists[0].map(
+                  (r, i) =>
+                    shareable(r) && (
+                      <label className="review29" key={i}>
+                        <input type="checkbox" name="publicStop" value={i} />
+                        <span>
+                          Day {r.day + 1} · {r.time} {r.name}
+                          <small>{r.place}</small>
+                        </span>
+                      </label>
+                    ),
+                )}
               </>
             ) : (
               <>

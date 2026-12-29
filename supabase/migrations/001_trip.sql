@@ -2,7 +2,7 @@ create schema if not exists private;
 revoke all on schema private from public,anon,authenticated;
 create table private.template(id boolean primary key check(id), body jsonb not null);
 create table public.profiles(id uuid primary key references auth.users, nickname text not null check(length(trim(nickname)) between 1 and 16), animal int not null check(animal between 0 and 7));
-create table public.trips(id uuid primary key default gen_random_uuid(), revision bigint not null default 0, destination text not null default '타이베이', start_date date default '2026-12-30', end_date date default '2027-01-02', timezone text default 'Asia/Taipei',check(start_date<=end_date));
+create table public.trips(id uuid primary key default gen_random_uuid(), revision bigint not null default 0, destination text not null default '타이베이', start_date date default '2027-05-01', end_date date default '2027-05-04', timezone text default 'Asia/Taipei',check(start_date<=end_date));
 create table public.trip_members(trip_id uuid references public.trips on delete cascade,user_id uuid references public.profiles,slot text not null check(slot in ('a','b')),primary key(trip_id,user_id),unique(trip_id,slot),unique(user_id));
 create table public.trip_invites(trip_id uuid primary key references public.trips on delete cascade,code uuid unique not null default gen_random_uuid(),expires timestamptz not null default now()+interval '24 hours',used_at timestamptz);
 create table private.limits(uid uuid primary key references auth.users, since timestamptz not null, n int not null);
@@ -39,7 +39,7 @@ foreach k in array private.kinds() loop
  execute format('create policy room on public.%I for select to authenticated using (public.in_room(trip_id))',k);
 end loop;
 end $$;
-alter table public.daily_outfits add column outfit_date date generated always as (date '2026-12-30'+(data->>'day')::integer) stored, add unique(trip_id,user_id,outfit_date),alter column user_id set not null,add check(outfit_date between '2026-12-30' and '2027-01-02');
+alter table public.daily_outfits add column outfit_date date generated always as (date '2027-05-01'+(data->>'day')::integer) stored, add unique(trip_id,user_id,outfit_date),alter column user_id set not null,add check(outfit_date between '2027-05-01' and '2027-05-04');
 alter table public.food_logs add column food text generated always as(data->>'food') stored not null, add foreign key(trip_id,food) references public.foods,add unique(trip_id,user_id,food);
 alter table public.food_restaurants add column food text generated always as(data->>'food') stored,add column restaurant text generated always as(data->>'restaurant') stored,add foreign key(trip_id,food) references public.foods,add foreign key(trip_id,restaurant) references public.restaurants;
 alter table public.itinerary_visits add column item text generated always as(data->>'item') stored not null,add foreign key(trip_id,item) references public.itinerary_items on delete cascade;

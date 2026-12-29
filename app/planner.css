@@ -436,3 +436,183 @@ summary {
     min-height: 175px;
   }
 }
+.review29 {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 14px;
+  padding: 10px;
+  border-radius: 12px;
+  background: #faf7fa;
+  margin: 7px 0;
+}
+.review29 input[type="checkbox"] {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  margin: 0;
+  accent-color: #cb2668;
+}
+.review29 small {
+  display: block;
+  font-size: 12px;
+}
+.legend29 {
+  display: inline-block;
+  font-size: 12px;
+  color: #685b70;
+  margin: 4px 0;
+}
+.legend29 summary {
+  cursor: pointer;
+}
+.planner .mapBox {
+  padding: 10px;
+  overflow: hidden;
+}
+.planner .mapToolbar {
+  gap: 6px;
+  margin: 0 0 9px;
+}
+.planner .mapToolbar button {
+  font-size: 13px;
+  padding: 9px 12px;
+}
+.planner .leafCanvas {
+  height: clamp(310px, 51dvh, 610px);
+  border-radius: 16px;
+  isolation: isolate;
+}
+.planner .leafCanvas .leaflet-tile-pane {
+  filter: saturate(0.45) contrast(0.87) brightness(1.07);
+}
+.planner .leafCanvas .leaflet-control-zoom {
+  border: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 3px 12px #34254633;
+}
+.planner .mapWide {
+  overflow: auto;
+  padding-top: max(env(safe-area-inset-top), 10px);
+}
+.mapWide .leafCanvas {
+  min-height: 54dvh;
+  flex: 1 0 54dvh;
+}
+.routed29 .guide29 {
+  display: none;
+}
+.selected29,
+.smart29 .summary29,
+.compare29 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.selected29 {
+  padding: 12px 6px 5px;
+  font-size: 14px;
+}
+.selected29 a {
+  flex: none;
+}
+.planner .pinList {
+  padding: 11px 0 0;
+}
+.pinList button b {
+  padding: 0 4px;
+}
+.smart29 {
+  padding: 11px;
+  border-radius: 16px;
+  background: #f5f4fc;
+  margin: 10px 0;
+}
+.smart29 .summary29 {
+  background: transparent;
+  color: #392a66;
+  font-size: 14px;
+  width: 100%;
+  padding: 5px 1px;
+}
+.smart29 .summary29 span {
+  font-size: 12px;
+  margin-left: auto;
+}
+.smart29 .tools {
+  margin-top: 12px;
+}
+.smart29 p,
+.smart29 label {
+  font-size: 13px;
+}
+.smart29 .on {
+  background: #52419c;
+  color: white;
+}
+.compare29 button {
+  flex: 1;
+  flex-direction: column;
+  padding: 12px 6px;
+  font-size: 13px;
+}
+.smart29 button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.smart29 ol {
+  padding-left: 22px;
+  line-height: 1.65;
+  font-size: 14px;
+}
+.smart29 li + li {
+  margin-top: 8px;
+}
+.smart29 .next29 {
+  padding-left: 12px;
+  border-left: 2px dashed #9386bf;
+  color: #534785;
+}
+.smart29 strong {
+  color: #bb2554;
+}
+.smart29 .primary {
+  width: 100%;
+}
+@media (max-width: 460px) {
+  .planner .mapToolbar button {
+    padding: 8px;
+    font-size: 12px;
+  }
+  .planner .mapBox .actions button {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .planner .mapWide .leafCanvas {
+    min-height: 55dvh;
+  }
+  .smart29 .summary29 {
+    flex-wrap: wrap;
+  }
+}
+.preview29 {
+  padding: 8px;
+  text-align: center;
+  background: #f9ebfa;
+  color: #841c67;
+  border-radius: 12px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.planner .legend29:not([open]) {
+  margin-left: auto;
+  padding: 7px;
+}
+.legend29[open] {
+  width: 100%;
+}
+.smart29 li strong {
+  display: block;
+}

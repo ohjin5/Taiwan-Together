@@ -18,7 +18,7 @@ test("copy has independent days and no private records", () => {
   b.lists[0][0].name = "수정";
   assert.notEqual(plans[0].lists[0][0].name, "수정");
   assert.notEqual(t.lists[0][0].name, "수정");
-  assert.equal(b.lists[0].length, 38);
+  assert.equal(b.lists[0].length, 18);
   assert.deepEqual(b.members, ["new"]);
   assert.equal(dateAt(b.start, 3), "2028-03-02");
   assert.throws(() => readPlan(JSON.stringify({ ...a, version: 1, days: 0 })));

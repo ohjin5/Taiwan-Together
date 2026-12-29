@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seed, totals, won, exportData } from "../lib/model.ts";
-test("prepaid bookings counted once and pending", () => {
+test("public samples start without prepaid expenses", () => {
   const db = seed();
-  assert.equal(totals(db.expenses).total, 1632953);
-  assert.equal(totals(db.expenses).pending, 1632953);
-  assert.equal(db.itinerary_items.length, 38);
+  assert.equal(totals(db.expenses).total, 0);
+  assert.equal(totals(db.expenses).pending, 0);
+  assert.equal(db.itinerary_items.length, 18);
 });
 test("custom splits, personal exclusion and fixed exchange rate", () => {
   const a = { amount: 100000, currency: "KRW", payer: "a", share: 50 },

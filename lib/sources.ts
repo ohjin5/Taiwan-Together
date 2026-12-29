@@ -1,13 +1,4 @@
 export const sources = [
-  [
-    "호텔 셔틀 · 난강전람관역 3번 출구",
-    "https://www.fortehotelxizhi.com.tw/en/service-detail/location/",
-  ],
-  ["타이베이 신년맞이 행사", "https://2027newyear.travel.taipei/en/"],
-  [
-    "공항 MRT",
-    "https://www.tymetro.com.tw/tymetro-new/en/_pages/service/FAQ.php?v=9",
-  ],
   ["타이베이 관광청 · 먹거리 안내", "https://travel.taipei/file/35843/"],
   [
     "융캉 우육면 · 통상 11:00~21:30",

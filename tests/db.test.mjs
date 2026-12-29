@@ -41,6 +41,19 @@ create publication supabase_realtime;`);
     const save = (v, c) => q("save_trip($1,$2,$3)", t, v, JSON.stringify(c));
     const a = (await read()).db;
     assert.equal(a.foods.length, 26);
+    a.expenses.push({
+      id: "test1",
+      name: "test",
+      amount: 500,
+      currency: "KRW",
+      rate: 1,
+      payer: "",
+      share: 50,
+      mode: "%",
+      pre: false,
+      time: "",
+      category: "식비",
+    });
     await save(0, [
       { kind: "checklist_items", row: { ...a.checklist_items[0], owner: "a" } },
       {

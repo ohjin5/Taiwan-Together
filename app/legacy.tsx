@@ -775,12 +775,12 @@ export default function Page() {
                 <Hotel />
               )}
               <small>{b.status}</small>
-              <h3>{i === 0 ? "CJJ → TPE" : i === 1 ? "TPE → CJJ" : b.name}</h3>
+              <h3>{b.name}</h3>
               <p>{b.time}</p>
               <small>
                 {i === 2
                   ? "디럭스 트윈 · 조식 불포함"
-                  : "에어로케이 · " + (b.flight || "편명 미확인")}
+                  : (b.flight || "편명 미확인")}
               </small>
             </button>
           );
@@ -837,7 +837,7 @@ export default function Page() {
         </h1>
         <div className="line date">
           <CalendarDays />
-          2026.12.30 (수) <span>–</span> 2027.01.02 (토)
+          자유 일정 · 3박 4일
         </div>
         <button onClick={() => edit("settings")}>
           <Faces names people={people} />
@@ -1413,7 +1413,7 @@ export default function Page() {
             <section className="card pad stack">
               <Head>한국어 예스폭지 투어 비교</Head>
               <p>
-                2027.01.01 잔여석과 요금 미확인 · 예스지와 예스진지는 폭포 포함
+                투어 잔여석과 요금 미확인 · 예스지와 예스진지는 폭포 포함
                 여부를 확인하세요.
               </p>
               {tours.map(([name, s, href]) => (
