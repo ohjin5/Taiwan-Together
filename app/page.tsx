@@ -1,6 +1,8 @@
 "use client";
 import { Documents } from "./documents";
 import { Admin } from "./admin";
+import { KakaoAuth, KakaoShare } from "./kakao";
+import { Live } from "./live";
 import { Preferences, stopPush, Dock, Quick } from "./mobile";
 import { Ledger, Inbox } from "./ledger";
 import { krw } from "../lib/ledger";
@@ -76,6 +78,40 @@ export default function Page() {
   const [working, workingSet] = useState(false);
   const busy = useRef(false),
     epoch = useRef(0);
+  const [invitation, setInvitation] = useState("");
+  useEffect(() => {
+    const u = new URL(location.href),
+      code = new URLSearchParams(u.hash.slice(1)).get("invite"),
+      rid = u.searchParams.get("room");
+    if (code && /^[a-z0-9]{12}$/i.test(code)) {
+      sessionStorage.setItem("invite31", code);
+      history.replaceState(null, "", "/");
+    }
+    if (rid && /^[a-f0-9-]{36}$/i.test(rid))
+      sessionStorage.setItem("room31", rid);
+    if (u.searchParams.has("error") || u.hash.includes("error_description="))
+      alert(
+        "카카오 인증을 완료하지 못했습니다. 동의 항목과 계정 연결 상태를 확인하세요.",
+      );
+    if (!db?.active) return;
+    const c = sessionStorage.getItem("invite31"),
+      r = sessionStorage.getItem("room31");
+    if (!c && !r) return;
+    sessionStorage.removeItem("invite31");
+    sessionStorage.removeItem("room31");
+    history.replaceState(null, "", "/");
+    if (c) {
+      setInvitation(c);
+      modal("코드로 참여");
+      return;
+    }
+    const trip = db.trips.find((t) => t.id === r);
+    if (trip) {
+      open(trip);
+      T(0);
+      D(-1);
+    } else alert("해당 여행방 멤버만 일정을 볼 수 있습니다.");
+  }, [db?.active]);
   const [offline, status] = useState(false);
   useEffect(() => {
     if (!client) return;
@@ -102,7 +138,8 @@ export default function Page() {
               .then((s) => {
                 if (alive) {
                   set(s);
-                  home();
+                  if (!session.user.app_metadata.providers?.includes("kakao"))
+                    home();
                 }
               })
               .catch(() => status(true));
@@ -452,7 +489,7 @@ export default function Page() {
     }
     F("");
   }
-  const notice = <small>v3.0 · {offline ? "동기화 지연" : "Supabase"}</small>;
+  const notice = <small>v3.1 · {offline ? "동기화 지연" : "Supabase"}</small>;
   if (!me)
     return (
       <div className="auth">
@@ -483,6 +520,7 @@ export default function Page() {
           >
             {page === "회원가입" ? "로그인으로 돌아가기" : "회원가입"}
           </button>
+          {page !== "회원가입" && <KakaoAuth />}
         </form>
       </div>
     );
@@ -741,6 +779,7 @@ export default function Page() {
               </button>
             )}
             <Preferences />
+            <KakaoAuth link />
             <details className="mine30">
               <summary>내 여행 문서 관리</summary>
               <Documents key={me.id} me={me.id} />
@@ -988,6 +1027,12 @@ export default function Page() {
               />
             ) : room && tab === 6 ? (
               <div className="panel">
+                <Live
+                  key={room.id + state.active}
+                  room={room}
+                  me={state.active}
+                  people={state.users}
+                />
                 {room.members.map((m, i) => {
                   const u = state.users.find((u) => u.id === m)!;
                   return (
@@ -1018,6 +1063,9 @@ export default function Page() {
                     <p>
                       동행자에게 코드를 보내주세요. 코드는 24시간 유효합니다.
                     </p>
+                    {room.code && (room.until || 0) > Date.now() && (
+                      <KakaoShare room={room} invite />
+                    )}
                     {room.code && (room.until || 0) > Date.now() && (
                       <button
                         onClick={async () => {
@@ -1306,7 +1354,7 @@ export default function Page() {
                 {faces}
               </>
             ) : form === "코드로 참여" ? (
-              field("초대 코드 12자리", "code")
+              field("초대 코드 12자리", "code", invitation)
             ) : form === "템플릿 공유" ? (
               <>
                 <p>
