@@ -1,4 +1,5 @@
 "use client";
+import { Admin } from "./admin";
 import { Preferences, stopPush, Dock, Quick } from "./mobile";
 import { Ledger, Inbox } from "./ledger";
 import { krw } from "../lib/ledger";
@@ -48,6 +49,10 @@ const rates: Record<string, number> = {
   EUR: 1500,
   THB: 40,
 };
+function report(kind: string) {
+  if (client && navigator.onLine)
+    void Promise.resolve(client.rpc("tt_fault", { kind })).catch(() => {});
+}
 export default function Page() {
   const [themeOnly, themeMode] = useState(false);
   const [candidateView, CV] = useState(false);
@@ -120,7 +125,10 @@ export default function Page() {
           if (id && !next.trips.some((t) => t.id === id)) home();
         }
       } catch {
-        if (alive) status(true);
+        if (alive) {
+          status(true);
+          report("sync");
+        }
       }
     }
     const timer = setInterval(refresh, 10000);
@@ -134,6 +142,17 @@ export default function Page() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [page, id, tab]);
+  useEffect(() => {
+    if (!db?.active) return;
+    const runtime = () => report("runtime"),
+      pending = () => report("promise");
+    window.addEventListener("error", runtime);
+    window.addEventListener("unhandledrejection", pending);
+    return () => {
+      window.removeEventListener("error", runtime);
+      window.removeEventListener("unhandledrejection", pending);
+    };
+  }, [db?.active]);
   if (!client || (!db && offline))
     return (
       <div className="auth">
@@ -167,14 +186,20 @@ export default function Page() {
       return true;
     } catch (e) {
       const msg = e instanceof Error ? e.message : "";
+      if (
+        !["invalid code", "conflict", "restricted", "room full"].includes(msg)
+      )
+        report("save");
       const message =
-        msg === "invalid code"
-          ? "초대 코드가 만료됐거나 올바르지 않습니다."
-          : msg === "room full"
-            ? "이미 10명이 참여했어요."
-            : msg === "conflict"
-              ? "다른 사람이 먼저 수정했습니다. 최신 내용을 확인하고 다시 시도해주세요."
-              : "처리를 완료하지 못했습니다. 연결 상태와 권한을 확인하고 새로고침해주세요.";
+        msg === "restricted"
+          ? "현재 이 계정은 템플릿을 게시할 수 없습니다."
+          : msg === "invalid code"
+            ? "초대 코드가 만료됐거나 올바르지 않습니다."
+            : msg === "room full"
+              ? "이미 10명이 참여했어요."
+              : msg === "conflict"
+                ? "다른 사람이 먼저 수정했습니다. 최신 내용을 확인하고 다시 시도해주세요."
+                : "처리를 완료하지 못했습니다. 연결 상태와 권한을 확인하고 새로고침해주세요.";
       if (msg === "conflict" || msg === "denied") {
         F("");
         try {
@@ -422,7 +447,7 @@ export default function Page() {
     }
     F("");
   }
-  const notice = <small>v2.7 · {offline ? "동기화 지연" : "Supabase"}</small>;
+  const notice = <small>v2.8 · {offline ? "동기화 지연" : "Supabase"}</small>;
   if (!me)
     return (
       <div className="auth">
@@ -673,12 +698,23 @@ export default function Page() {
             )}
           </>
         )}
+        {page === "관리" &&
+          (state.admin ? (
+            <Admin key={me.id} back={() => home("MY")} />
+          ) : (
+            <button onClick={() => home("MY")}>MY로 돌아가기</button>
+          ))}
         {page === "MY" && (
           <div className="panel">
             <div className="portrait">
               <Animal type={me.animal} />
             </div>
             <h2>{me.name}</h2>
+            {state.admin && (
+              <button className="primary" onClick={() => home("관리")}>
+                관리자 대시보드
+              </button>
+            )}
             <Preferences />
             <p>
               {me.name} · 여행 {trips.length}개

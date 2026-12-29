@@ -59,6 +59,7 @@ export type Profile = {
   hash?: string;
 };
 export type State = {
+  admin?: boolean;
   group?: import("./ledger").Group;
   users: Profile[];
   trips: Trip[];

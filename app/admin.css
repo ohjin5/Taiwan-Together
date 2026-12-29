@@ -1,0 +1,142 @@
+.admin28 {
+  max-width: 780px;
+  margin: auto;
+}
+.admin28 h1 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 25px;
+  margin: 22px 0 4px;
+}
+.admin28 .tabs {
+  margin: 10px 0;
+  padding: 6px 0;
+  gap: 6px;
+}
+.admin28 .tabs button {
+  padding: 11px 13px;
+  flex: 1;
+}
+.admin28 article,
+.numbers28 > div {
+  background: white;
+  border: 1px solid #eee5eb;
+  border-radius: 20px;
+  padding: 19px;
+  margin: 12px 0;
+}
+.admin28 h2 {
+  margin: 0 0 10px;
+  font-size: 18px;
+}
+.numbers28,
+.features28 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.numbers28 > div {
+  margin: 0;
+  color: #676173;
+  font-size: 14px;
+}
+.numbers28 b {
+  display: block;
+  color: #251b39;
+  font-size: 28px;
+  margin-top: 6px;
+}
+.numbers28 > div:first-child {
+  background: #322540;
+  color: white;
+}
+.numbers28 > div:first-child b {
+  color: white;
+}
+.features28 {
+  grid-template-columns: repeat(3, 1fr);
+}
+.features28 > div {
+  background: #faf7fa;
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+}
+.chart28 {
+  display: flex;
+  justify-content: space-around;
+  margin: 18px 0 10px;
+  font-size: 11px;
+  text-align: center;
+}
+.chart28 > div {
+  flex: 1;
+  min-width: 0;
+}
+.chart28 > div > div {
+  height: 95px;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  gap: 1px;
+  margin: 5px 0;
+  background: #faf8fb;
+}
+.chart28 i {
+  width: 36%;
+  max-width: 15px;
+  border-radius: 4px 4px 0 0;
+  background: #cf286d;
+}
+.chart28 i + i {
+  background: #7461bf;
+}
+.chart28 small {
+  display: block;
+  font-size: 11px;
+  margin-top: 7px;
+}
+.chart28 span {
+  color: #b21c59;
+}
+.chart28 div + span {
+  color: #6554ad;
+}
+.rank28 {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 12px;
+  align-items: center;
+  margin: 12px 0;
+  font-size: 14px;
+}
+.rank28 progress {
+  width: 100%;
+  accent-color: #d52d6f;
+}
+.results28:empty:after {
+  content: "표시할 항목이 없습니다.";
+  display: block;
+  padding: 32px 0;
+  text-align: center;
+}
+.results28 button {
+  background: #fff0f6;
+  color: #ac1655;
+}
+@media (max-width: 600px) {
+  .numbers28,
+  .features28 {
+    grid-template-columns: 1fr 1fr;
+  }
+  .admin28 .tabs button {
+    font-size: 13px;
+    padding: 10px 8px;
+  }
+  .admin28 article {
+    padding: 14px;
+  }
+}

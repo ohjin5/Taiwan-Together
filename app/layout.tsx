@@ -4,6 +4,7 @@ import "./alpha.css";
 import "./planner.css";
 import "./group.css";
 import "./mobile.css";
+import "./admin.css";
 import { Runtime } from "./mobile";
 export const metadata = {
   title: "Trip Together · 함께 만드는 여행",

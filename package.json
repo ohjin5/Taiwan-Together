@@ -1,6 +1,6 @@
 {
   "name": "trip-together",
-  "version": "2.4.0",
+  "version": "2.8.0",
   "private": true,
   "type": "module",
   "scripts": {

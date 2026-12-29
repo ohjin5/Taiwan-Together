@@ -4,9 +4,9 @@ import webpush from "npm:web-push@3.6.7";
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return new Response(null, { status: 405 });
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-  async function rpc(body: object) {
+  async function rpc(body: object, method = "tt_dispatch") {
     const r = await fetch(
-      Deno.env.get("SUPABASE_URL") + "/rest/v1/rpc/tt_dispatch",
+      Deno.env.get("SUPABASE_URL") + "/rest/v1/rpc/" + method,
       {
         method: "POST",
         headers: {
@@ -81,13 +81,21 @@ Deno.serve(async (req: Request) => {
             signal: AbortSignal.timeout(8000),
           });
           await r.body?.cancel();
-          if ([404, 410].includes(r.status))
+          if ([404, 410].includes(r.status)) {
             await rpc({ token, expired: sub.endpoint });
-          else if (!r.ok) throw Error("delivery");
+            return "expired";
+          } else if (!r.ok) throw Error("delivery");
         },
       ),
     );
     const failed = results.filter((x) => x.status === "rejected").length;
+    const gone = results.filter(
+      (x) => x.status === "fulfilled" && x.value === "expired",
+    ).length;
+    await rpc(
+      { ok: results.length - failed - gone, fail: failed, gone },
+      "tt_delivery",
+    ).catch(() => {});
     return Response.json({ failed }, { status: failed ? 502 : 200 });
   } catch {
     return new Response(null, { status: 403 });
